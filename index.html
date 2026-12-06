@@ -110,7 +110,7 @@ table.vl td{border-bottom:1px solid var(--line);padding:6px 4px;vertical-align:t
    Aufbau: Hilfsfunktionen → Verschlüsselung/Speicher → Datenmodell →
            Fachlogik (Rezepte, Tour) → Druck/Fax → Ansichten → Aktionen
    ========================================================================= */
-const APP_VERSION = '0.9.0';
+const APP_VERSION = '0.9.1';
 const SCHEMA = 2;
 
 /* ---------- Hilfsfunktionen ---------- */
@@ -841,6 +841,7 @@ function lockHTML() {
     <p class="mut">Deine Daten werden verschlüsselt auf diesem Gerät gespeichert. Wähle ein Passwort (mind. 8 Zeichen), das du dir gut merken kannst.</p>
     <form data-f="setup"><label class="f">Passwort<input type="password" name="pw" required minlength="8" autocomplete="new-password"></label>
     <label class="f">Passwort wiederholen<input type="password" name="pw2" required minlength="8" autocomplete="new-password"></label>
+    <label class="f">Startdaten-Datei (optional, z. B. startdaten.json)<input type="file" name="preset" accept=".json,application/json"></label>
     <button class="btn pri" style="width:100%" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Einen Moment …' : 'Neu einrichten'}</button></form></div>
     <div class="card"><h3>Schon auf einem anderen Gerät eingerichtet?</h3><form data-f="setupimport">
     <label class="f">Sync-Datei<input type="file" name="file" accept=".json,application/json" required></label>
@@ -1519,7 +1520,9 @@ const SUB = {
       <div class="row"><button class="btn pri" data-a="exp">⬇ Sync-Datei speichern</button>${navigator.canShare ? '<button class="btn" data-a="expshare">📤 Teilen (z. B. an Drive)</button>' : ''}</div></div>
     <div class="card"><h3>2 · Auf dem anderen Gerät einlesen</h3><p class="mut">Neue und geänderte Einträge werden zusammengeführt – es geht nichts verloren. Bei gleichzeitigen Änderungen am selben Eintrag gewinnt die neuere.</p>
       <input type="file" accept=".json,application/json" data-ch="imp"></div>
-    <div class="card"><h3>Startdaten einlesen</h3><p class="mut">Einmalig nach der Einrichtung: deine Praxisdaten, Einrichtungen, Tourplan und Ärzte aus der Datei <b>startdaten.json</b> übernehmen (dasselbe Feld wie oben – die App erkennt die Datei automatisch).</p></div>`,
+    <div class="card"><h3>Startdaten einlesen</h3><p class="mut">Einmalig: deine Praxisdaten, Einrichtungen, Tourplan und Ärzte aus der Datei <b>startdaten.json</b> übernehmen.</p>
+      <input type="file" accept=".json,application/json" data-ch="imp">
+      <p class="mut">Status: ${DB.settings.name ? `✓ Praxisdaten vorhanden (${esc(DB.settings.name)}, ${live('einrichtungen').length} Einrichtungen, ${live('aerzte').length} Ärzte)` : '– noch keine Praxisdaten'}</p></div>`,
   tour: () => {
     const bl = live('bloecke').sort((a, b) => a.tag - b.tag || t2m(a.start) - t2m(b.start));
     let h = `<div class="row" style="margin-bottom:10px">${backBtn()}<h2 class="grow" style="margin:0">Tourplan</h2><button class="btn sm pri" data-a="newblock">+ Block</button></div>`;
@@ -1867,19 +1870,21 @@ const CH = {
   faxarzt: el => { S.fax = faxInit(el.value); render(); },
   faxset: el => { S.fax[el.dataset.k] = el.type === 'checkbox' ? el.checked : el.value; },
   faxp: el => { S.fax.sel[el.dataset.id][el.dataset.k] = el.checked; render(); },
-  imp: async el => { const f = el.files[0]; el.value = ''; if (f) await importSync(f); },
+  imp: async el => { const f = el.files[0]; el.value = ''; if (!f) return; try { await importSync(f); } catch (e) { toast('Einlesen fehlgeschlagen: ' + (e.message || e), 7000); } },
 };
 const FORMS = {
   modal: f => { const m = S.modal; const r = m.onSave(readForm(f)); if (r === false) { render(); return; } if (S.modal === m) S.modal = null; render(); },
   setup: async f => {
     const v = readForm(f); if (v.pw.length < 8) return toast('Mindestens 8 Zeichen'); if (v.pw !== v.pw2) return toast('Passwörter stimmen nicht überein');
-    S.busy = true; render(); try { S.recCode = await createVault(v.pw); S.lock = 'showcode'; } finally { S.busy = false; } render();
+    let preset = null; const pf = f.elements.preset?.files?.[0];
+    if (pf) { try { preset = JSON.parse(await pf.text()); } catch {} if (preset?.format !== 'hjp-preset') return toast('Die gewählte Startdaten-Datei ist ungültig – Feld leer lassen oder startdaten.json wählen.', 6000); }
+    S.busy = true; render(); try { S.recCode = await createVault(v.pw); if (preset) { importPreset(preset); await flush(); } S.lock = 'showcode'; } finally { S.busy = false; } render();
   },
   setupimport: async f => {
     const file = f.elements.file.files[0], pw = f.elements.pw.value; if (!file) return;
     S.busy = true; render();
-    try { const v = JSON.parse(await file.text()); if (v.format !== 'hjp-vault') throw new Error('format'); const raw = await rawFromPw(pw, v); VAULT = { ...v, lastExport: null }; await openWith(raw); await persist(); toast('Daten übernommen ✓'); }
-    catch (e) { VAULT = null; toast(e.message === 'format' ? 'Das ist keine Sync-Datei dieser App' : 'Passwort falsch oder Datei beschädigt'); }
+    try { const v = JSON.parse(await file.text()); if (v.format === 'hjp-preset') throw new Error('preset'); if (v.format !== 'hjp-vault') throw new Error('format'); const raw = await rawFromPw(pw, v); VAULT = { ...v, lastExport: null }; await openWith(raw); await persist(); toast('Daten übernommen ✓'); }
+    catch (e) { VAULT = null; toast(e.message === 'preset' ? 'Das ist die Startdaten-Datei – bitte oben bei „Neu einrichten“ auswählen.' : e.message === 'format' ? 'Das ist keine Sync-Datei dieser App' : 'Passwort falsch oder Datei beschädigt', 7000); }
     finally { S.busy = false; } render(false);
   },
   unlock: async f => {
