@@ -16,6 +16,8 @@ header.top{position:sticky;top:0;z-index:5;background:var(--pri);color:#fff;disp
 header.top .t{font-weight:600;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dot{width:10px;height:10px;border-radius:50%;background:transparent}
 .dot.on{background:#fde68a}
+.gs{position:relative}.gs i{position:absolute;right:4px;top:4px;width:8px;height:8px;border-radius:50%;background:#94a3b8}
+.gs i.ok{background:#4ade80}.gs i.run{background:#fde68a}.gs i.err{background:#f87171}
 .iconbtn{background:rgba(255,255,255,.15);border:0;color:#fff;border-radius:10px;padding:8px 10px;font-size:16px;cursor:pointer}
 main{max-width:900px;margin:0 auto;padding:12px 12px 96px}
 nav.tabs{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--line);display:flex;z-index:5;padding-bottom:env(safe-area-inset-bottom)}
@@ -110,7 +112,7 @@ table.vl td{border-bottom:1px solid var(--line);padding:6px 4px;vertical-align:t
    Aufbau: Hilfsfunktionen → Verschlüsselung/Speicher → Datenmodell →
            Fachlogik (Rezepte, Tour) → Druck/Fax → Ansichten → Aktionen
    ========================================================================= */
-const APP_VERSION = '0.9.1';
+const APP_VERSION = '0.10.1';
 const SCHEMA = 2;
 
 /* ---------- Hilfsfunktionen ---------- */
@@ -185,12 +187,13 @@ async function setPassword(pw) { VAULT.pw = await aesEnc(await kek(pw, unb64(VAU
 async function newRecovery() { const code = makeRecoveryCode(); VAULT.rec = await aesEnc(await kek(normRec(code), unb64(VAULT.salt), VAULT.iter), RAW); await persist(); return code; }
 
 let saveT = null;
-function save() { setDirty(true); clearTimeout(saveT); saveT = setTimeout(async () => { saveT = null; await persist(); setDirty(false); }, 400); }
+function save() { setDirty(true); clearTimeout(saveT); saveT = setTimeout(async () => { saveT = null; await persist(); setDirty(false); if (typeof driveSoon === 'function') driveSoon(); }, 400); }
 async function flush() { if (saveT) { clearTimeout(saveT); saveT = null; await persist(); setDirty(false); } }
 
 /* ---------- Datenmodell ---------- */
 const COLS = ['einrichtungen', 'bloecke', 'aerzte', 'patienten', 'rezepte', 'besuche', 'unterbrechungen', 'berichte', 'bausteine', 'massnahmen', 'leistungen', 'rechnungen'];
-const SET_DEF = { auszahlungMonate: 2, provision: 65, opticaProz: 3, hpTitel: 'Sektoraler Heilpraktiker für Physiotherapie', steigAb: '2027-01-01', steigProz: 2.83, zzAb: '2027-01-01', zzFixAlt: 10, zzFixNeu: 15, reNext: 5327, zahlungsziel: 2,
+// Google-Client-ID ist kein Geheimnis (nur für https://borisgraus.github.io freigeschaltet)
+const SET_DEF = { gClientId: '434721981189-jidm5n1t972ci2usbcgks0c4k2ed7krd.apps.googleusercontent.com', auszahlungMonate: 2, provision: 65, opticaProz: 3, hpTitel: 'Sektoraler Heilpraktiker für Physiotherapie', steigAb: '2027-01-01', steigProz: 2.83, zzAb: '2027-01-01', zzFixAlt: 10, zzFixNeu: 15, reNext: 5327, zahlungsziel: 2,
   briefkopf: '', strasse: '', plzort: '',
   steuerhinweis: 'Steuerfreie Leistung nach §4 Nr.14 UStG', bank: '', iban: '', bic: '', steuernr: '' };
 // Preise: GKV ab 01.01.2026 (Pos.-Nr. mit 2 = Physiotherapeut), Beihilfe-Höchstbeträge (BBhV Anl. 9, Stand 09/2026), HP = ca. 1,3 × GKV gerundet
@@ -807,7 +810,7 @@ function render(keep = true) {
   const y = window.scrollY, root = $('#root');
   if (!DB || S.lock === 'showcode') { root.innerHTML = lockHTML(); if (VAULT && !S.busy) root.querySelector('input[type=password]')?.focus(); return; }
   root.innerHTML = `<header class="top"><span class="t">${esc(DB.settings.praxis || 'Praxis-App')}</span><span id="dirty" class="dot${S.dirty ? ' on' : ''}" title="Speichert …"></span>
-    <button class="iconbtn" data-a="names" title="Namen ein-/ausblenden">${S.names ? '👁' : '🙈'}</button><button class="iconbtn" data-a="lock" title="Sperren">🔒</button></header>
+    ${DB.settings.gClientId ? `<button class="iconbtn gs" data-a="gsync" title="Mit Google Drive synchronisieren">☁️<i id="gsi" class="${gState}"></i></button>` : ''}<button class="iconbtn" data-a="names" title="Namen ein-/ausblenden">${S.names ? '👁' : '🙈'}</button><button class="iconbtn" data-a="lock" title="Sperren">🔒</button></header>
     <main>${viewHTML()}</main>
     <nav class="tabs">${[['heute', '📋', 'Heute'], ['patienten', '👥', 'Patienten'], ['uebersicht', '📅', 'Übersicht'], ['berichte', '📄', 'Büro'], ['mehr', '⚙️', 'Mehr']].map(([k, i, l]) => `<button class="${S.tab === k ? 'on' : ''}" data-a="tab" data-k="${k}"><span class="ic">${i}</span>${l}</button>`).join('')}</nav>
     ${S.modal ? modalHTML() : ''}`;
@@ -1516,6 +1519,10 @@ function mehrHTML() {
 }
 const SUB = {
   sync: () => `<div class="row" style="margin-bottom:10px">${backBtn()}<h2 class="grow" style="margin:0">Sync & Sicherung</h2></div>
+    <div class="card"><h3>☁️ Automatisch über Google Drive</h3>
+      ${DB.settings.gClientId ? `<p class="mut">${VAULT.lastDrive ? `Letzter Abgleich auf diesem Gerät: <b>${new Date(VAULT.lastDrive).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })}</b>` : 'Auf diesem Gerät noch nicht verbunden.'}<br>Abgleich beim Entsperren, über ☁️ oben, und solange angemeldet automatisch nach Änderungen. Die Datei <b>${GFILE}</b> in deinem Drive ist verschlüsselt.</p>
+        <div class="row"><button class="btn pri" data-a="gsync">☁️ Jetzt synchronisieren</button><button class="btn sm" data-a="gauto">${DB.settings.gAuto === false ? '☐' : '☑'} beim Entsperren</button><button class="btn sm" data-a="gcid">Client-ID ändern</button></div>`
+      : `<p class="mut">Einmal einrichten (Anleitung von Claude), dann die <b>Client-ID</b> hier eintragen – sie endet auf <b>.apps.googleusercontent.com</b>.</p><button class="btn pri" data-a="gcid">Client-ID eintragen</button>`}</div>
     <div class="card"><h3>1 · Sync-Datei erstellen</h3><p class="mut">Die Datei ist komplett verschlüsselt – Google Drive & Co. sehen nur Datensalat. Lege sie in einen festen Drive-Ordner, z. B. „Praxis-Sync“.</p>
       <div class="row"><button class="btn pri" data-a="exp">⬇ Sync-Datei speichern</button>${navigator.canShare ? '<button class="btn" data-a="expshare">📤 Teilen (z. B. an Drive)</button>' : ''}</div></div>
     <div class="card"><h3>2 · Auf dem anderen Gerät einlesen</h3><p class="mut">Neue und geänderte Einträge werden zusammengeführt – es geht nichts verloren. Bei gleichzeitigen Änderungen am selben Eintrag gewinnt die neuere.</p>
@@ -1697,6 +1704,12 @@ const A = {
   jpgber: () => { saveDraft(); const p = byId('patienten', S.draft.patientId); saveJpegs([renderBericht(berichtData(S.draft), 200)], [`Bericht_${p.kuerzel}_${stamp()}.jpg`]); },
   delber: () => { if (!confirm('Bericht löschen?')) return; del('berichte', S.draft.id); S.draft = null; S.view = S.view?.prev || null; render(false); },
   folgerz: d => folgeRezept(d.id),
+  gsync: () => driveSync(true),
+  gauto: () => { setSettings({ gAuto: DB.settings.gAuto === false }); render(); },
+  gcid: () => openForm({ title: 'Google-Client-ID', obj: { gClientId: DB.settings.gClientId || '' }, saveLabel: 'Speichern & verbinden', fields: [
+      { k: 'html', t: 'html', html: '<div class="mut" style="margin-bottom:8px">Aus der Google Cloud Console › Clients › deine Web-App. Sie ist kein Geheimnis, gehört aber nur zu deiner App-Adresse.</div>' },
+      { k: 'gClientId', l: 'Client-ID', ph: '1234…-abc….apps.googleusercontent.com' }],
+    onSave: v => { const id = (v.gClientId || '').trim(); if (id && !/\.apps\.googleusercontent\.com$/.test(id)) { toast('Das sieht nicht wie eine Client-ID aus (muss auf .apps.googleusercontent.com enden)', 6000); return false; } setSettings({ gClientId: id }); GTOK = null; if (id) setTimeout(() => driveSync(true), 50); } }),
   openmon: () => { S.mon = today().slice(0, 7); openView({ type: 'monat' }); },
   monm: d => { S.mon = ymAdd(S.mon || today().slice(0, 7), Number(d.n)); render(); },
   monprint: () => printCanvases(renderMonat(S.mon || today().slice(0, 7))),
@@ -1890,6 +1903,7 @@ const FORMS = {
   unlock: async f => {
     const pw = f.elements.pw.value; S.busy = true; render();
     try { await openWith(await rawFromPw(pw)); } catch { toast('Passwort falsch'); } finally { S.busy = false; } render(false);
+    if (DB?.settings?.gClientId && DB.settings.gAuto !== false && navigator.onLine) driveSync(true, true);
   },
   recover: async f => {
     const v = readForm(f); if (v.pw.length < 8 || v.pw !== v.pw2) return toast('Passwörter stimmen nicht überein oder sind zu kurz');
@@ -1935,11 +1949,81 @@ async function importSync(file) {
   toast(`Sync ✓ ${s.neu} neu, ${s.akt} aktualisiert`); render();
 }
 
+/* ---------- Google-Drive-Sync (verschlüsselte Datei, nur von dieser App lesbar) ---------- */
+const GSCOPE = 'https://www.googleapis.com/auth/drive.file', GFILE = 'praxis-sync-auto.json';
+let GTOK = null, GEXP = 0, gLoading = null, syncing = false, gState = '', gTimer = null;
+function loadGis() {
+  return gLoading ||= new Promise((res, rej) => {
+    if (window.google?.accounts?.oauth2) return res();
+    const sc = document.createElement('script'); sc.src = 'https://accounts.google.com/gsi/client'; sc.async = true;
+    sc.onload = () => res(); sc.onerror = () => { gLoading = null; rej(new Error('Google nicht erreichbar – offline?')); }; document.head.appendChild(sc);
+  });
+}
+const gValid = () => GTOK && Date.now() < GEXP - 60000;
+async function gToken(interactive) {
+  if (gValid()) return GTOK;
+  if (!interactive) throw new Error('needs-login');
+  const cid = (DB.settings.gClientId || '').trim(); if (!cid) throw new Error('Keine Google-Client-ID eingetragen');
+  await loadGis();
+  return new Promise((res, rej) => {
+    const c = google.accounts.oauth2.initTokenClient({ client_id: cid, scope: GSCOPE, prompt: VAULT.gConnected ? '' : 'consent',
+      callback: r => { if (r.error) return rej(new Error(r.error_description || r.error)); GTOK = r.access_token; GEXP = Date.now() + Number(r.expires_in || 3600) * 1000; res(GTOK); },
+      error_callback: e => rej(new Error(e?.type === 'popup_closed' ? 'Anmeldung abgebrochen' : e?.type === 'popup_failed_to_open' ? 'Anmeldefenster blockiert – bitte ☁️ antippen' : (e?.message || 'Anmeldung fehlgeschlagen'))) });
+    c.requestAccessToken();
+  });
+}
+async function gFetch(url, opt = {}) {
+  const r = await fetch(url, { ...opt, headers: { ...(opt.headers || {}), Authorization: 'Bearer ' + GTOK } });
+  if (r.status === 401) { GTOK = null; throw new Error('needs-login'); }
+  if (!r.ok) throw new Error('Drive-Fehler ' + r.status);
+  return r;
+}
+async function gFind() {
+  const q = encodeURIComponent(`name='${GFILE}' and trashed=false`);
+  const j = await (await gFetch(`https://www.googleapis.com/drive/v3/files?q=${q}&spaces=drive&fields=files(id,modifiedTime)&orderBy=modifiedTime desc`)).json();
+  return j.files?.[0] || null;
+}
+async function gUpload(id, body) {
+  if (id) return gFetch(`https://www.googleapis.com/upload/drive/v3/files/${id}?uploadType=media`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body });
+  const fd = new FormData();
+  fd.append('metadata', new Blob([JSON.stringify({ name: GFILE, mimeType: 'application/json' })], { type: 'application/json' }));
+  fd.append('file', new Blob([body], { type: 'application/json' }));
+  return gFetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', { method: 'POST', body: fd });
+}
+function setGState(st) { gState = st; const i = $('#gsi'); if (i) i.className = st; }
+async function driveSync(interactive, quiet) {
+  if (syncing || !DB) return;
+  if (!DB.settings.gClientId) { if (interactive) { toast('Erst unter Mehr › Sync & Sicherung die Google-Client-ID eintragen'); } return; }
+  syncing = true; setGState('run');
+  try {
+    await gToken(interactive); await flush();
+    const f = await gFind(); let st = { neu: 0, akt: 0 };
+    if (f) {
+      const v = JSON.parse(await (await gFetch(`https://www.googleapis.com/drive/v3/files/${f.id}?alt=media`)).text());
+      if (v.format === 'hjp-vault' && v.data) {
+        let other; try { other = JSON.parse(td.decode(await aesDec(DK, v.data))); } catch { throw new Error('Die Drive-Datei gehört zu einer anderen Einrichtung (anderer Schlüssel).'); }
+        const m = mergeDB(DB, migrate(other)); DB = m.db; st = m.s;
+      }
+    }
+    await persist(); await gUpload(f?.id, JSON.stringify({ ...VAULT, lastExport: undefined, lastDrive: undefined, gConnected: undefined }));
+    VAULT.lastDrive = now(); VAULT.gConnected = true; await idbPut(VAULT);
+    setGState('ok');
+    const n = st.neu + st.akt;
+    if (interactive || n) toast(`☁️ Synchronisiert${n ? ` · ${st.neu} neu, ${st.akt} aktualisiert` : ' – alles aktuell'}`);
+    if (n && !S.modal && !S.draft && !S.rdraft) render();
+  } catch (e) {
+    setGState(e.message === 'needs-login' ? '' : 'err');
+    if (e.message !== 'needs-login' && (!quiet || /Schlüssel/.test(e.message))) toast('☁️ Sync: ' + e.message, 6000);
+  } finally { syncing = false; }
+}
+function driveSoon() { if (!DB?.settings?.gClientId || !gValid()) return; clearTimeout(gTimer); gTimer = setTimeout(() => driveSync(false), 60000); }
+setInterval(() => { if (DB && gValid()) driveSync(false); }, 10 * 60000);
+
 /* ---------- Auto-Sperre & Start ---------- */
 let lastAct = Date.now();
 ['click', 'keydown', 'touchstart'].forEach(ev => addEventListener(ev, () => { lastAct = Date.now(); }, { passive: true }));
 setInterval(() => { if (DB && S.lock !== 'showcode' && Date.now() - lastAct > (DB.settings.autolock || 15) * 60000) lock(); }, 30000);
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { flush(); if (DB && gValid()) driveSync(false); } });
 addEventListener('pagehide', () => flush());
 addEventListener('error', e => toast('Fehler: ' + (e.message || e), 6000));
 addEventListener('unhandledrejection', e => toast('Fehler: ' + (e.reason?.message || e.reason), 6000));
