@@ -1,0 +1,1957 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f766e">
+<title>Praxis-App</title>
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--ink:#1d2330;--mut:#6b7280;--line:#e3e6eb;--pri:#0f766e;--pri2:#e6f4f2;--ok:#16a34a;--okbg:#dcfce7;--warn:#b45309;--warnbg:#fef3c7;--bad:#b91c1c;--badbg:#fee2e2;--blue:#1d4ed8;--bluebg:#dbeafe}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--ink);-webkit-tap-highlight-color:transparent}
+a{color:inherit;text-decoration:none;cursor:pointer}
+header.top{position:sticky;top:0;z-index:5;background:var(--pri);color:#fff;display:flex;align-items:center;gap:8px;padding:10px 12px}
+header.top .t{font-weight:600;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dot{width:10px;height:10px;border-radius:50%;background:transparent}
+.dot.on{background:#fde68a}
+.iconbtn{background:rgba(255,255,255,.15);border:0;color:#fff;border-radius:10px;padding:8px 10px;font-size:16px;cursor:pointer}
+main{max-width:900px;margin:0 auto;padding:12px 12px 96px}
+nav.tabs{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--line);display:flex;z-index:5;padding-bottom:env(safe-area-inset-bottom)}
+nav.tabs button{flex:1;border:0;background:none;padding:8px 4px 10px;font-size:12px;color:var(--mut);cursor:pointer}
+nav.tabs button.on{color:var(--pri);font-weight:600}
+nav.tabs .ic{display:block;font-size:20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin:0 0 12px}
+h2{font-size:18px;margin:2px 0 10px}
+h3{font-size:13px;margin:0 0 8px;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:10px;padding:10px 14px;font-size:15px;cursor:pointer;min-height:44px;font-family:inherit}
+.btn.pri{background:var(--pri);border-color:var(--pri);color:#fff}
+.btn.danger{color:var(--bad);border-color:#f3b4b4}
+.btn.sm{min-height:36px;padding:6px 10px;font-size:14px}
+.btn:disabled{opacity:.5}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.grow{flex:1;min-width:0}
+label.f,div.f{display:block;margin:0 0 10px;font-size:13px;color:var(--mut)}
+label.f input,label.f select,label.f textarea{display:block;width:100%;margin-top:4px;font-size:16px;padding:10px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);font-family:inherit}
+textarea{min-height:90px;resize:vertical}
+label.cb{display:flex;gap:8px;align-items:center;padding:6px 0;font-size:15px;color:var(--ink)}
+label.cb input{width:20px;height:20px}
+.cbs{margin-top:4px;border:1px solid var(--line);border-radius:10px;padding:4px 10px;max-height:240px;overflow:auto;background:#fff}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+.badge{display:inline-block;font-size:12px;padding:2px 8px;border-radius:999px;background:#eef0f3;color:#374151;margin:2px 4px 2px 0;white-space:nowrap}
+.b-ok{background:var(--okbg);color:#14532d}.b-warn{background:var(--warnbg);color:#78350f}.b-bad{background:var(--badbg);color:#7f1d1d}.b-blue{background:var(--bluebg);color:#1e3a8a}
+.pt{border-top:1px solid var(--line);padding:10px 4px}
+.pt:first-of-type{border-top:0}
+.pt .zeit{font-variant-numeric:tabular-nums;color:var(--mut);font-size:13px;min-width:88px}
+.pt.done{background:linear-gradient(90deg,var(--okbg),transparent 70%)}
+.pt.paused{opacity:.75}
+.nm{font-weight:600}
+.qbtns{display:grid;grid-template-columns:2fr 1.2fr 1.2fr .7fr .7fr;gap:6px;margin-top:8px}
+.qbtns button{min-height:50px;border-radius:10px;border:1px solid var(--line);background:#fff;font-size:14px;cursor:pointer;color:var(--ink)}
+.qbtns .q-da.on{background:var(--ok);color:#fff;border-color:var(--ok)}
+.qbtns .q-ab.on{background:var(--warn);color:#fff;border-color:var(--warn)}
+.qbtns .q-au.on{background:var(--bad);color:#fff;border-color:var(--bad)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.chip{border:1px dashed var(--pri);color:#0b524c;background:var(--pri2);border-radius:10px;padding:6px 10px;font-size:13px;text-align:left;max-width:100%;cursor:pointer;font-family:inherit}
+.chip.auto{border-style:solid;background:#fff7e6;border-color:#d97706;color:#78350f}
+.sep{border-top:2px dashed var(--blue);margin:6px 0;color:var(--blue);font-size:13px;padding-top:4px}
+.mut{color:var(--mut);font-size:13px}
+.li{display:flex;gap:8px;align-items:center;padding:10px 2px;border-top:1px solid var(--line)}
+.li:first-child{border-top:0}
+.lock{max-width:440px;margin:6vh auto;padding:0 14px}
+.reckey{font:600 20px/1.7 ui-monospace,Consolas,monospace;background:#fff;border:2px dashed var(--pri);border-radius:12px;padding:12px;text-align:center;letter-spacing:.04em;word-break:break-all}
+.overflow{color:var(--bad);font-size:13px}
+.toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:#111827;color:#fff;padding:10px 14px;border-radius:10px;z-index:60;font-size:14px;max-width:90vw}
+.modal{position:fixed;inset:0;background:rgba(17,24,39,.45);z-index:40;display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:var(--bg);width:100%;max-width:640px;max-height:92vh;overflow:auto;border-radius:16px 16px 0 0;padding:14px}
+@media(min-width:700px){.modal{align-items:center}.sheet{border-radius:16px}}
+.actions{position:sticky;bottom:72px;background:var(--bg);padding:8px 0;display:flex;gap:8px;flex-wrap:wrap;z-index:3}
+table.vl{width:100%;border-collapse:collapse;font-size:14px}
+table.vl td{border-bottom:1px solid var(--line);padding:6px 4px;vertical-align:top}
+.mx{overflow:auto;max-height:72vh;border:1px solid var(--line);border-radius:12px;background:#fff}
+.mx table{border-collapse:separate;border-spacing:0;font-size:13px}
+.mx th,.mx td{border-bottom:1px solid var(--line);border-right:1px solid var(--line);padding:4px 6px;text-align:center;white-space:nowrap;min-width:38px}
+.mx thead th{position:sticky;top:0;background:#f8fafc;z-index:2;font-weight:600;font-size:12px}
+.mx .lab{position:sticky;left:0;background:#fff;z-index:1;text-align:left;white-space:normal;min-width:150px;max-width:200px}
+.mx thead th.lab{z-index:3;background:#f8fafc}
+.mx tr.alt td{background:#fafafa}.mx tr.alt td.lab{background:#f5f6f8}
+.mx td.c-da{background:var(--okbg)!important;color:#14532d;font-weight:700;cursor:pointer}
+.mx td.c-ab{background:var(--warnbg)!important;color:#78350f;cursor:pointer}
+.mx td.c-au{background:var(--badbg)!important;color:#7f1d1d;cursor:pointer}
+.mx td.c-kh{color:var(--blue)}
+.mx tfoot td{font-weight:600;background:#f8fafc;position:sticky;bottom:0}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{flex:1;border:0;background:#fff;padding:9px 10px;font-size:14px;cursor:pointer;font-family:inherit}
+.seg button.on{background:var(--pri);color:#fff}
+.dg{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:4px;margin-top:8px}
+.dg span{background:var(--okbg);border-radius:8px;padding:4px 6px;font-size:13px;font-variant-numeric:tabular-nums}
+.dg span.out{background:#f1f5f9;color:var(--mut)}
+.rzb{border:2px solid var(--pri);border-left-width:7px;border-radius:12px;padding:10px;margin:10px 0;background:#fff}
+.rzb.full{border-color:var(--ok)}
+.rzb.none{border-color:var(--bad);border-style:dashed}
+.rzb .dg span{cursor:pointer}
+#print{display:none}
+@media print{
+  body>*:not(#print){display:none!important}
+  #print{display:block}
+  #print img{width:210mm;height:297mm;display:block;page-break-after:always;break-after:page}
+  @page{size:A4;margin:0}
+}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<div id="print"></div>
+<script>
+'use strict';
+/* =========================================================================
+   Praxis-App hierundjetztphysio – Etappe 1
+   Aufbau: Hilfsfunktionen → Verschlüsselung/Speicher → Datenmodell →
+           Fachlogik (Rezepte, Tour) → Druck/Fax → Ansichten → Aktionen
+   ========================================================================= */
+const APP_VERSION = '0.9.0';
+const SCHEMA = 2;
+
+/* ---------- Hilfsfunktionen ---------- */
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const now = () => new Date().toISOString();
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const pad = n => String(n).padStart(2, '0');
+const isoOf = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const today = () => isoOf(new Date());
+const parseISO = s => { const [y,m,d] = s.split('-').map(Number); return new Date(y, m-1, d); };
+const addDays = (s, n) => { const d = parseISO(s); d.setDate(d.getDate()+n); return isoOf(d); };
+const diffDays = (a, b) => Math.round((parseISO(b) - parseISO(a)) / 864e5); // b − a
+const de = (s, long) => { if (!s) return ''; const [y,m,d] = s.split('-'); return `${d}.${m}.${long ? y : y.slice(2)}`; };
+const wd = s => { const g = parseISO(s).getDay(); return g === 0 ? 7 : g; }; // 1 = Montag
+const TAGE = ['', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+const WTAG = ['Sonntag','Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag'];
+const t2m = t => { const [h,m] = String(t||'0:0').split(':').map(Number); return h*60 + (m||0); };
+const m2t = m => `${pad(Math.floor(m/60))}:${pad(m%60)}`;
+const byDate = (a, b) => (a.datum < b.datum ? -1 : a.datum > b.datum ? 1 : 0);
+
+function toast(msg, ms = 2600) {
+  const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg;
+  document.body.appendChild(t); setTimeout(() => t.remove(), ms);
+}
+function dl(blob, name) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 3000);
+}
+
+/* ---------- Verschlüsselung (AES-256-GCM, Schlüssel per PBKDF2) ---------- */
+const te = new TextEncoder(), td = new TextDecoder();
+const rnd = n => crypto.getRandomValues(new Uint8Array(n));
+function b64(buf) { const u = new Uint8Array(buf); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); }
+function unb64(s) { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
+async function kek(secret, salt, iter) {
+  const base = await crypto.subtle.importKey('raw', te.encode(secret), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: iter, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+async function aesEnc(key, bytes) { const iv = rnd(12); const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, bytes); return { iv: b64(iv), ct: b64(ct) }; }
+async function aesDec(key, o) { return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(o.iv) }, key, unb64(o.ct))); }
+const importDK = raw => crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
+function makeRecoveryCode() { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; const r = rnd(24); let s = ''; for (let i = 0; i < 24; i++) { s += A[r[i] % 32]; if (i % 4 === 3 && i < 23) s += '-'; } return s; }
+const normRec = s => String(s).toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+/* ---------- Lokaler Speicher (IndexedDB) ---------- */
+function idbOpen() { return new Promise((res, rej) => { const r = indexedDB.open('hjp-praxis', 1); r.onupgradeneeded = () => r.result.createObjectStore('vault'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+async function idbGet() { const db = await idbOpen(); return new Promise((res, rej) => { const q = db.transaction('vault').objectStore('vault').get('main'); q.onsuccess = () => res(q.result || null); q.onerror = () => rej(q.error); }); }
+async function idbPut(v) { const db = await idbOpen(); return new Promise((res, rej) => { const tx = db.transaction('vault', 'readwrite'); tx.objectStore('vault').put(v, 'main'); tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error); }); }
+async function idbClear() { const db = await idbOpen(); return new Promise(res => { const tx = db.transaction('vault', 'readwrite'); tx.objectStore('vault').clear(); tx.oncomplete = () => res(); }); }
+
+/* ---------- Tresor: Datenschlüssel, mit Passwort UND Notfall-Schlüssel gesichert ---------- */
+const ITER = 310000;
+let VAULT = null, RAW = null, DK = null, DB = null;
+
+async function createVault(pw) {
+  const salt = rnd(16); RAW = rnd(32); DK = await importDK(RAW);
+  const rec = makeRecoveryCode();
+  VAULT = { format: 'hjp-vault', v: 1, salt: b64(salt), iter: ITER,
+    pw: await aesEnc(await kek(pw, salt, ITER), RAW),
+    rec: await aesEnc(await kek(normRec(rec), salt, ITER), RAW) };
+  DB = seedDB(); await persist();
+  return rec;
+}
+async function rawFromPw(pw, v = VAULT) { return aesDec(await kek(pw, unb64(v.salt), v.iter), v.pw); }
+async function rawFromRec(code, v = VAULT) { return aesDec(await kek(normRec(code), unb64(v.salt), v.iter), v.rec); }
+async function openWith(raw) { RAW = raw; DK = await importDK(raw); DB = migrate(JSON.parse(td.decode(await aesDec(DK, VAULT.data)))); }
+async function persist() { if (!DB || !DK) return; VAULT.data = await aesEnc(DK, te.encode(JSON.stringify(DB))); VAULT.savedAt = now(); await idbPut(VAULT); }
+async function setPassword(pw) { VAULT.pw = await aesEnc(await kek(pw, unb64(VAULT.salt), VAULT.iter), RAW); await persist(); }
+async function newRecovery() { const code = makeRecoveryCode(); VAULT.rec = await aesEnc(await kek(normRec(code), unb64(VAULT.salt), VAULT.iter), RAW); await persist(); return code; }
+
+let saveT = null;
+function save() { setDirty(true); clearTimeout(saveT); saveT = setTimeout(async () => { saveT = null; await persist(); setDirty(false); }, 400); }
+async function flush() { if (saveT) { clearTimeout(saveT); saveT = null; await persist(); setDirty(false); } }
+
+/* ---------- Datenmodell ---------- */
+const COLS = ['einrichtungen', 'bloecke', 'aerzte', 'patienten', 'rezepte', 'besuche', 'unterbrechungen', 'berichte', 'bausteine', 'massnahmen', 'leistungen', 'rechnungen'];
+const SET_DEF = { auszahlungMonate: 2, provision: 65, opticaProz: 3, hpTitel: 'Sektoraler Heilpraktiker für Physiotherapie', steigAb: '2027-01-01', steigProz: 2.83, zzAb: '2027-01-01', zzFixAlt: 10, zzFixNeu: 15, reNext: 5327, zahlungsziel: 2,
+  briefkopf: '', strasse: '', plzort: '',
+  steuerhinweis: 'Steuerfreie Leistung nach §4 Nr.14 UStG', bank: '', iban: '', bic: '', steuernr: '' };
+// Preise: GKV ab 01.01.2026 (Pos.-Nr. mit 2 = Physiotherapeut), Beihilfe-Höchstbeträge (BBhV Anl. 9, Stand 09/2026), HP = ca. 1,3 × GKV gerundet
+const SEED_LEISTUNGEN = [
+  ['L-KG', 'KG', 'Krankengymnastik', '20501', 29.63, 29.70, 39, 'hm'],
+  ['L-ZNS', 'KG-ZNS', 'KG-ZNS nach PNF', '20712', 47.06, 47.10, 61, 'hm'],
+  ['L-MT', 'MT', 'Manuelle Therapie', '21201', 35.59, 35.60, 46, 'hm'],
+  ['L-MLD30', 'MLD-30', 'Manuelle Lymphdrainage 30 Min.', '20201', 35.97, 36.00, 47, 'hm'],
+  ['L-MLD45', 'MLD-45', 'Manuelle Lymphdrainage 45 Min.', '20202', 53.94, 54.00, 70, 'hm'],
+  ['L-MLD60', 'MLD-60', 'Manuelle Lymphdrainage 60 Min.', '20204', 71.94, 72.00, 94, 'hm'],
+  ['L-KMT', 'KMT', 'Klassische Massagetherapie', '20106', 21.63, 21.70, 28, 'hm'],
+  ['L-UEB', 'Übungsbeh.', 'Übungsbehandlung', '20301', 13.68, 13.70, 18, 'hm'],
+  ['L-WP', 'Warmpackung', 'Warmpackung', '21501', 16.16, 16.20, 21, 'hm'],
+  ['L-HR', 'Heiße Rolle', 'Heiße Rolle', '21530', 13.47, 13.60, 18, 'hm'],
+  ['L-KAE', 'Kälte', 'Kältetherapie', '21534', 11.95, 12.90, 16, 'hm'],
+  ['L-ELT', 'Elektro', 'Elektrotherapie', '21302', 8.43, 8.50, 11, 'hm'],
+  ['L-HB', 'HB', 'Hausbesuch', '29950', 22.78, 28.70, 30, 'hb'],
+  ['L-HBS', 'HB Einrichtung', 'Hausbesuch (soziale Einrichtung)', '29951', 13.09, 23.10, 17, 'hb'],
+  ['L-HBW', 'HB betr. Wohnen', 'Hausbesuch (betreutes Wohnen / Kurzzeitpflege)', '29922', 22.78, 28.70, 30, 'hb'],
+  ['L-BER', 'Bericht', 'Therapiebericht auf schriftliche Anforderung', '21906', 67.69, 67.70, 88, 'sonst'],
+  ['L-UEM', 'Übermittlung', 'Übermittlungsgebühr Bericht', '29701', 1.40, 1.40, 2, 'sonst'],
+  ['L-PD', 'PD Blanko', 'Physiotherapeutische Diagnostik (Blankoverordnung)', '20522', 36.61, 36.70, 48, 'sonst'],
+  ['L-HPG', 'HPG', 'Physiotherapeutische Behandlung nach HPG (15–20 Min.)', '', 0, 0, 39, 'hm'],
+];
+function migrate(db) {
+  db.schema = db.schema || 1;
+  for (const c of COLS) db[c] = db[c] || [];
+  db.settings = { ...SET_DEF, ...(db.settings || {}) };
+  // feste IDs, damit zwei Geräte beim Sync keine Doppelten erzeugen; gelöschte bleiben gelöscht (Grabstein behält die ID)
+  for (const [id, kurz, text, pos, gkv, beihilfe, hp, typ] of SEED_LEISTUNGEN) if (!db.leistungen.some(l => l.id === id)) db.leistungen.push({ id, kurz, text, pos, gkv, gkvNeu: '', beihilfe, hp, typ, updatedAt: now() });
+  if (db.schema < 2) db.schema = 2;
+  // Künftige Schema-Änderungen hier: if (db.schema < 2) { … ; db.schema = 2; }
+  return db;
+}
+const live = c => DB[c].filter(x => !x.deleted);
+const byId = (c, id) => id ? DB[c].find(x => x.id === id && !x.deleted) : undefined;
+function put(c, obj) {
+  if (!obj.id) obj.id = uid();
+  obj.updatedAt = now();
+  const i = DB[c].findIndex(x => x.id === obj.id);
+  if (i < 0) DB[c].push(obj); else DB[c][i] = obj;
+  save(); return obj;
+}
+function del(c, id) { // „Grabstein“: Inhalt wird gelöscht, nur die ID bleibt für den Abgleich
+  const i = DB[c].findIndex(x => x.id === id);
+  if (i >= 0) { DB[c][i] = { id, deleted: true, updatedAt: now() }; save(); }
+}
+function setSettings(vals) { DB.settings = { ...DB.settings, ...vals, updatedAt: now() }; save(); }
+
+function mergeDB(a, b) {
+  const out = migrate(JSON.parse(JSON.stringify(a))); const s = { neu: 0, akt: 0 };
+  for (const c of COLS) {
+    const map = new Map(out[c].map(x => [x.id, x]));
+    for (const x of (b[c] || [])) {
+      const y = map.get(x.id);
+      if (!y) { map.set(x.id, x); s.neu++; }
+      else if ((x.updatedAt || '') > (y.updatedAt || '')) { map.set(x.id, x); s.akt++; }
+    }
+    out[c] = [...map.values()];
+  }
+  if ((b.settings?.updatedAt || '') > (out.settings.updatedAt || '')) out.settings = b.settings;
+  out.schema = Math.max(out.schema, b.schema || 1);
+  return { db: out, s };
+}
+
+/* ---------- Startdaten ---------- */
+const FELDER = [
+  ['stand', 'Stand der Therapie (aktueller Befund)'],
+  ['besonderheiten', 'Besonderheiten während des Behandlungsverlaufs'],
+  ['durchfuehrung', 'Durchführung/Änderung der Behandlung'],
+  ['abbruch', 'Behandlungsabbruch'],
+  ['fortsetzung', 'Fortsetzung der Therapie'],
+  ['prognose', 'Prognostische Einschätzung des Therapeuten'],
+  ['vorschlaege', 'Vorschläge zur Änderung des Therapieplans'],
+];
+const SEED_BAUSTEINE = {
+  stand: [
+    '{Der Patient} zeigt eine hohe Motivation und ist dankbar für die erhaltene Behandlung.',
+    '{Der Patient} zeigt sich motiviert und beteiligt sich aktiv an den Übungen.',
+    '{Der Patient} ist motiviert und führt alle Übungen gut durch, ist jedoch schnell erschöpft.',
+    '{Der Patient} ist motiviert und sehr dankbar für die Therapie.',
+    '{Der Patient} läuft deutlich sicherer, benötigt beim Aufstehen und Hinsetzen aber noch Unterstützung.',
+    'Da {er} im Alltag wegen Sturzgefahr kaum allein üben kann, ist Physiotherapie {Frequenz} weiterhin notwendig, um das selbstständige Gehen wiederzuerlangen.',
+    'Die Therapie umfasst aktive Mobilisations- und Kräftigungsübungen sowie ein Gangtraining zur Verbesserung der Sicherheit beim Gehen.',
+    'Die Behandlung beinhaltet allgemeine kräftigende und mobilisierende Übungen sowie spezifische Übungen für das Gleichgewicht und die Gangsicherheit.',
+    'Die Therapie umfasst verschiedene Techniken der Manuellen Therapie, um die intraartikuläre Mobilität zu verbessern.',
+    'Darüber hinaus werden PNF-Techniken eingesetzt, um die Muskulatur zu kräftigen und die neuromuskuläre Ansteuerung zu optimieren.',
+    'Eigenübungen zur Kräftigung und Mobilisation sind ebenfalls Bestandteil des Therapieplans.',
+    'Zusätzlich sind Kreislaufgymnastik, Sitzmobilisation, Atemtherapie sowie Dekubitus- und Kontrakturprophylaxen wichtige Bestandteile der Therapie.',
+  ],
+  besonderheiten: [
+    '-',
+    'Schmerzen schränken eine intensivere Mobilisation weiter ein, wobei eine Verbesserung der Beweglichkeit sichtbar ist.',
+  ],
+  durchfuehrung: [],
+  abbruch: ['Die Behandlung wurde nicht abgebrochen.'],
+  fortsetzung: [
+    'Ich empfehle, die Therapie fortzusetzen, damit {der Patient} weiterhin aktiv bleibt und {seinen} Alltag so selbstständig wie möglich bewältigen kann.',
+    '{Der Patient} benötigt weitere Physiotherapie, um den aktuellen Zustand zu erhalten und möglicherweise zu verbessern, um weiterhin so selbstständig wie möglich zu bleiben.',
+    'Eine Fortsetzung der Therapie ist sehr wichtig, um die Lebensqualität {des Patienten} zu verbessern und nicht weiter einzuschränken.',
+    'Dabei sind Kontraktur-, Dekubitus- und Pneumonieprophylaxen wichtig.',
+    'Auch die weitere Mobilisation und Kräftigung der unteren Extremitäten sowie kreislaufanregende Maßnahmen sind von großer Bedeutung.',
+    'Ein weiteres Rezept über {Rezeptwunsch} ({Frequenz}) wird empfohlen.',
+    'Ein weiteres KG-Rezept, ggf. als Blankoverordnung, ist empfehlenswert.',
+  ],
+  prognose: [
+    'Durch die weitere Physiotherapie wird {der Patient} zunehmend sicherer und in der Lage, alltägliche Aktivitäten eigenständig zu bewältigen.',
+    'Durch weitere Physiotherapie wird {der Patient} besser in der Bewältigung {seines} Alltags, selbstständiger und sicherer beim Gehen sein.',
+    'Durch eine kontinuierliche Fortführung der Physiotherapie ist eine weitere Steigerung der Mobilität und der allgemeinen Alltagssicherheit realistisch.',
+    'Das therapeutische Fernziel bleibt das sichere und wieder vollständig selbstständige Gehen.',
+    'Durch regelmäßige Physiotherapie und die konsequente Durchführung der Eigenübungen kann {der Patient} {seinen} aktuellen Zustand stabilisieren und gegebenenfalls verbessern, was zu einer erhöhten Selbstständigkeit im Alltag führt.',
+    'Durch weitere Mobilisation ist es {dem Patienten} möglich, länger im Rollstuhl zu sitzen und somit aktiver am Leben teilzunehmen.',
+  ],
+  vorschlaege: [
+    '-',
+    'Ein weiteres Rezept über {Rezeptwunsch}.',
+    'Ich bitte um ein weiteres Rezept über {Rezeptwunsch}.',
+    'Erhöhung der Frequenz auf 2x wöchentlich. Eine mündliche oder schriftliche Zusage genügt, dann kann ich die Frequenz auf der aktuellen Verordnung ändern.',
+  ],
+};
+const SEED_MASSNAHMEN = [
+  ['Gangschule', 'Gangschule'],
+  ['Mobi/Kraft Stehen+Sitzen', 'aktive Mobilisations- und Kräftigungsübungen im Stehen und im Sitzen'],
+  ['Gleichgewicht/Koordination', 'Gleichgewichts- und Koordinationsübungen'],
+  ['Assistive Mobilisation', 'assistive Mobilisation'],
+  ['MT Traktion/Gleiten', 'Manuelle Therapie mit Traktion bzw. Gleittechniken'],
+  ['KG-ZNS / PNF', 'spezifische Übungen aus dem KG-ZNS (PNF)'],
+  ['Transferübungen', 'Transferübungen'],
+  ['Mobi/Kraft im Liegen', 'Mobilisation und Kräftigung im Liegen'],
+  ['Passive Mobi im Liegen', 'passive Mobilisation im Liegen'],
+];
+function seedDB() {
+  const t = now();
+  const E = (name, beiText, adresse, typ, bereiche) => ({ id: uid(), name, beiText, adresse, typ, bereiche: bereiche.map(n => ({ id: uid(), name: n })), updatedAt: t });
+  const hb = { ...E('Einzelhausbesuche', '', '', 'hb', ['Allgemein']), id: 'E-HB' };
+  const bloecke = [];
+  const bausteine = [];
+  for (const [feld, list] of Object.entries(SEED_BAUSTEINE)) list.forEach((text, i) => bausteine.push({ id: uid(), feld, text, pos: i, updatedAt: t }));
+  return migrate({
+    schema: SCHEMA,
+    settings: { name: '', titel: 'Physiotherapeut', praxis: '', tel: '', mail: '', ort: '', autolock: 15, updatedAt: t },
+    einrichtungen: [hb], bloecke, aerzte: [],
+    massnahmen: SEED_MASSNAHMEN.map(([kurz, satz], i) => ({ id: uid(), kurz, satz, pos: i, updatedAt: t })),
+    bausteine,
+  });
+}
+
+/* ---------- Fachlogik: Patienten, Rezepte, Fristen ---------- */
+const STATUS = { da: '✓ Behandelt', abgesagt: 'Absage (Patient)', ausfall: 'Ausfall (Pflege/krank)', '': 'Notiz' };
+const r2 = x => Math.round(x * 100) / 100;
+const eur = x => (Number(x) || 0).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const leistungByKurz = k => live('leistungen').find(l => l.kurz === k);
+const hmKurz = cur => { const l = live('leistungen').filter(x => x.typ === 'hm').map(x => x.kurz); if (cur && !l.includes(cur)) l.push(cur); return [...l, 'Sonstiges']; };
+const TARIFE = [['', 'automatisch nach Kostenträger'], ['gkv', 'GKV-Satz (1,0)'], ['beihilfe', 'Beihilfe-Höchstsatz'], ['faktor', 'GKV × Faktor'], ['hp', 'Heilpraktiker-Preise']];
+function tarifOf(p) { return p?.tarif || ({ GKV: 'gkv', Privat: 'beihilfe', Beihilfe: 'beihilfe', HP: 'hp', Selbstzahler: 'hp' })[p?.kostentraeger || 'GKV'] || 'gkv'; }
+function gkvAm(l, d) { const st = DB.settings; if (d >= st.steigAb) return l.gkvNeu !== '' && l.gkvNeu != null ? Number(l.gkvNeu) : r2(l.gkv * (1 + Number(st.steigProz) / 100)); return Number(l.gkv); }
+function tarifPreis(l, p, d) { const t = tarifOf(p); if (t === 'beihilfe') return Number(l.beihilfe); if (t === 'hp') return Number(l.hp); if (t === 'faktor') return r2(gkvAm(l, d) * (Number(p.faktor) || 1)); return gkvAm(l, d); }
+function preisAm(lid, p, d) { const l = byId('leistungen', lid); if (!l) return 0; const ov = p?.preise?.[lid]; return ov !== '' && ov != null ? Number(ov) : tarifPreis(l, p, d); }
+function defaultHb(p) { const e = byId('einrichtungen', p?.einrichtungId), b = e?.bereiche.find(x => x.id === p.bereichId); if (!e || e.typ === 'hb') return 'L-HB'; if (/betreut/i.test(b?.name || '')) return 'L-HBW'; return 'L-HBS'; }
+function zuzahlung(r, p) {
+  if (p.zzBefreit) return null;
+  const hm = leistungByKurz(r.heilmittel), hb = r.hausbesuch ? byId('leistungen', r.hbLeistung || defaultHb(p)) : null, da = rezDa(r);
+  const n = Math.max(da.length, Number(r.einheiten) || 0); let sum = 0;
+  for (let i = 0; i < n; i++) { const d = da[i]?.datum || today(); sum += (hm ? r2(gkvAm(hm, d) * 0.1) : 0) + (hb ? r2(gkvAm(hb, d) * 0.1) : 0); }
+  const fix = r.datum >= DB.settings.zzAb ? Number(DB.settings.zzFixNeu) : Number(DB.settings.zzFixAlt);
+  return { betrag: r2(sum + fix), fix, prozent: r2(sum), n, voll: da.length >= n };
+}
+const isGKV = r => (byId('patienten', r.patientId)?.kostentraeger || 'GKV') === 'GKV';
+function rezeptExtras(r) { // Bericht (+ Übermittlung) und Blanko-Diagnostik; zz = zuzahlungspflichtig
+  const da = rezDa(r), out = [];
+  if (r.blanko && da.length) out.push({ lid: 'L-PD', datum: da[0].datum, zz: true });
+  if (r.bericht) { const d = r.berichtDatum || da[da.length - 1]?.datum || r.datum; out.push({ lid: 'L-BER', datum: d, zz: false }, { lid: 'L-UEM', datum: d, zz: false }); }
+  return out.filter(x => byId('leistungen', x.lid));
+}
+function rezeptAbrechnung(r) { // tatsächlich behandelte Einheiten
+  const p = byId('patienten', r.patientId) || {}, da = rezDa(r), hm = leistungByKurz(r.heilmittel), hb = r.hausbesuch ? byId('leistungen', r.hbLeistung || defaultHb(p)) : null;
+  let hmS = 0, hbS = 0, zzP = 0;
+  for (const v of da) { const a = hm ? gkvAm(hm, v.datum) : 0, b = hb ? gkvAm(hb, v.datum) : 0; hmS += a; hbS += b; zzP += r2(a * 0.1) + r2(b * 0.1); }
+  let exS = 0; const ex = rezeptExtras(r);
+  for (const e of ex) { const pr = gkvAm(byId('leistungen', e.lid), e.datum); exS += pr; if (e.zz) zzP += r2(pr * 0.1); }
+  const fix = da.length ? (r.datum >= DB.settings.zzAb ? Number(DB.settings.zzFixNeu) : Number(DB.settings.zzFixAlt)) : 0;
+  const gesamt = r2(hmS + hbS + exS), zz = p.zzBefreit ? 0 : Math.min(gesamt, r2(zzP + fix));
+  const exText = [r.blanko && da.length ? 'PD' : '', r.bericht ? 'Bericht' : ''].filter(Boolean).join(' + ');
+  return { n: da.length, hmS: r2(hmS), hbS: r2(hbS), exS: r2(exS), exText, gesamt, zz, kasse: r2(gesamt - zz), befreit: !!p.zzBefreit, hbText: hb?.kurz || '' };
+}
+function monatsAbschluss(ym) {
+  const st = DB.settings;
+  const rows = live('rezepte').filter(r => r.abgegebenAm && r.abgegebenAm.slice(0, 7) === ym && isGKV(r))
+    .map(r => ({ r, p: byId('patienten', r.patientId) || {}, a: rezeptAbrechnung(r) }))
+    .sort((x, y) => String(x.p.name || x.p.kuerzel).localeCompare(y.p.name || y.p.kuerzel) || (x.r.datum < y.r.datum ? -1 : 1));
+  const G = r2(rows.reduce((s, x) => s + x.a.gesamt, 0)), Z = r2(rows.reduce((s, x) => s + x.a.zz, 0)), K = r2(G - Z);
+  const optica = r2(K * Number(st.opticaProz) / 100), netto = r2(K - optica + Z), anteil = r2(netto * Number(st.provision) / 100);
+  return { rows, G, Z, K, optica, netto, anteil, praxis: r2(netto - anteil), einheiten: rows.reduce((s, x) => s + x.a.n, 0) };
+}
+function abgabeOffen() { return live('rezepte').filter(r => isGKV(r) && !r.abgegebenAm && rezDa(r).length && (rezeptInfo(r).rest <= 0 || r.status === 'abgeschlossen')); }
+const arztKurz = a => a ? (a.kurz || (a.anrede || '').replace(/^Sehr geehrte[r]?\s+(Herr\s+)?/, '') || a.name) : '';
+const KOSTEN = ['GKV', 'Privat', 'Beihilfe', 'HP', 'Selbstzahler'];
+
+function einrKurz(e) { if (!e) return 'PAT'; if (e.typ === 'hb') return 'HB'; return e.name.replace(/[^A-Za-zÄÖÜäöü]/g, '').slice(0, 3).toUpperCase(); }
+function autoKuerzel(p) { const e = byId('einrichtungen', p.einrichtungId); return `${einrKurz(e)}${p.zimmer ? '-' + p.zimmer : ''}-${(p.name || 'XX').slice(0, 2)}`; }
+const pName = p => `${p.name || ''}${p.vorname ? ', ' + p.vorname : ''}`;
+const pLabel = p => `<span class="nm">${esc(p.kuerzel || '?')}</span>${S.names && p.name ? ` <span>${esc(pName(p))}</span>` : ''}`;
+const rzWunsch = r => `${r.einheiten}x ${r.heilmittel}${r.hausbesuch ? ' mit Hausbesuch' : ''}`;
+const rzKurz = r => `${r.heilmittel} ${r.einheiten}x · VO ${de(r.datum)}${r.hausbesuch ? ' · HB' : ''}${r.blanko ? ' · Blanko' : ''}${r.dringlich ? ' · dringlich' : ''}`;
+
+function openUb(pid, d) { return live('unterbrechungen').find(u => u.patientId === pid && u.von <= d && (!u.bis || u.bis >= d)); }
+function hatUb(pid, a, b) { return live('unterbrechungen').some(u => u.patientId === pid && u.von <= b && (!u.bis || u.bis >= a)); }
+function rezDa(r) { return live('besuche').filter(v => v.rezeptId === r.id && v.status === 'da').sort(byDate); }
+
+function rezeptInfo(r, d = today()) {
+  const da = rezDa(r);
+  const used = da.length, rest = (Number(r.einheiten) || 0) - used;
+  const first = da[0]?.datum || null, last = da[da.length - 1]?.datum || null;
+  // Fristen konservativ gerechnet: Ausstellungstag zählt als Tag 1
+  const beginnBis = addDays(r.datum, r.dringlich ? 13 : 27);
+  const blankoBis = r.blanko ? addDays(r.datum, 111) : null; // 16 Wochen
+  const w = [];
+  if (r.status === 'abgeschlossen') return { used, rest, first, last, beginnBis, blankoBis, w: [{ lvl: '', txt: 'abgeschlossen' }], folge: false, bisVor: last };
+  const gkv = (byId('patienten', r.patientId)?.kostentraeger || 'GKV') === 'GKV'; // HeilM-RL-Fristen gelten nur für Kassenrezepte
+  if (gkv && !first) {
+    const left = diffDays(d, beginnBis);
+    if (left < 0) w.push({ lvl: 'bad', txt: `Beginnfrist abgelaufen (${de(beginnBis)})` });
+    else if (left <= 7) w.push({ lvl: 'warn', txt: `Beginn bis ${de(beginnBis)}` });
+  }
+  if (gkv && last && !r.blanko && last <= d) {
+    const gap = diffDays(last, d), ub = hatUb(r.patientId, last, d);
+    if (gap > 14) w.push({ lvl: ub ? 'blue' : 'bad', txt: `${gap} Tage ohne Behandlung${ub ? ' (Unterbrechung dokumentiert)' : ''}` });
+    else if (gap >= 10) w.push({ lvl: 'warn', txt: `Nächste Behandlung bis ${de(addDays(last, 14))}` });
+  }
+  if (gkv && blankoBis) {
+    const left = diffDays(d, blankoBis);
+    if (left < 0) w.push({ lvl: 'bad', txt: `Blanko-Zeitraum abgelaufen (${de(blankoBis)})` });
+    else if (left <= 21) w.push({ lvl: 'warn', txt: `Blanko endet ${de(blankoBis)}` });
+  }
+  if (rest <= 0) w.push({ lvl: 'warn', txt: 'Rezept voll' });
+  else if (rest <= 3) w.push({ lvl: 'warn', txt: `Noch ${rest} – Folge-VO anfordern` });
+  const freq = Number(r.freq) || 1;
+  const bisVor = rest > 0 ? addDays(d, Math.ceil(rest / freq * 7)) : last;
+  const folge = rest <= 3 || (blankoBis && diffDays(d, blankoBis) <= 21);
+  return { used, rest, first, last, beginnBis, blankoBis, w, bisVor, folge };
+}
+function rezeptFehler(r, d) {
+  if ((byId('patienten', r.patientId)?.kostentraeger || 'GKV') !== 'GKV') return null;
+  const ri = rezeptInfo(r, d);
+  if (!ri.first && d > ri.beginnBis) return `Die Beginnfrist dieser Verordnung ist am ${de(ri.beginnBis)} abgelaufen.`;
+  if (r.blanko && d > ri.blankoBis) return `Der 16-Wochen-Zeitraum der Blankoverordnung endete am ${de(ri.blankoBis)}.`;
+  if (!r.blanko && ri.last && ri.last < d && diffDays(ri.last, d) > 14 && !hatUb(r.patientId, ri.last, d)) return `Seit der letzten Behandlung (${de(ri.last)}) sind mehr als 14 Tage vergangen – ohne dokumentierte Unterbrechung.`;
+  return null;
+}
+function pickRezept(p, d) {
+  const rs = live('rezepte').filter(r => r.patientId === p.id && r.status !== 'abgeschlossen' && r.datum <= d).sort(byDate);
+  return rs.find(r => rezDa(r).filter(v => v.datum !== d).length < (Number(r.einheiten) || 0)) || null;
+}
+function currentRezept(p) {
+  return pickRezept(p, today()) || live('rezepte').filter(r => r.patientId === p.id).sort(byDate).pop() || null;
+}
+function blockPatients(b) {
+  const ord = b.order || [];
+  return live('patienten').filter(p => p.status === 'aktiv' && (p.bloecke || []).includes(b.id))
+    .sort((a, c) => { const ia = ord.indexOf(a.id), ic = ord.indexOf(c.id); return (ia < 0 ? 1e4 : ia) - (ic < 0 ? 1e4 : ic) || String(a.kuerzel).localeCompare(c.kuerzel); });
+}
+function defaultBloecke(eid, bid) {
+  const bl = live('bloecke').filter(b => b.einrichtungId === eid).sort((a, b) => a.tag - b.tag || t2m(a.start) - t2m(b.start));
+  if (!bl.length) return [];
+  const bn = byId('einrichtungen', eid)?.bereiche.find(b => b.id === bid)?.name;
+  const m = bn && bl.find(b => b.label && b.label.includes(bn));
+  const lab = (m || bl[0]).label;
+  return bl.filter(b => b.label === lab).map(b => b.id);
+}
+function hasNewer(p, r) { return !!r && live('rezepte').some(x => x.patientId === p.id && x.id !== r.id && x.datum > r.datum && x.status !== 'abgeschlossen'); }
+function prevRezept(pid) { return live('rezepte').filter(r => r.patientId === pid).sort(byDate).pop() || null; }
+function reassign(pid) {
+  const rs = live('rezepte').filter(r => r.patientId === pid).sort(byDate);
+  const vs = live('besuche').filter(v => v.patientId === pid).sort(byDate);
+  const cnt = new Map(), daRz = []; let ch = 0;
+  for (const v of vs.filter(v => v.status === 'da' && !v.hist)) {
+    const t = rs.find(r => r.datum <= v.datum && (cnt.get(r.id) || 0) < (Number(r.einheiten) || 0) && (!r.blanko || v.datum <= addDays(r.datum, 111)));
+    const id = t?.id || ''; if (t) cnt.set(t.id, (cnt.get(t.id) || 0) + 1); daRz.push([v.datum, id]);
+    if ((v.rezeptId || '') !== id) { put('besuche', { ...v, rezeptId: id }); ch++; }
+  }
+  for (const v of vs.filter(v => (v.status === 'abgesagt' || v.status === 'ausfall') && !v.hist)) {
+    const prev = daRz.filter(x => x[0] <= v.datum && x[1]).pop();
+    const id = prev?.[1] || rs.filter(r => r.datum <= v.datum).pop()?.id || '';
+    if ((v.rezeptId || '') !== id) { put('besuche', { ...v, rezeptId: id }); ch++; }
+  }
+  return ch;
+}
+function parseDates(txt) {
+  const out = [], t = today(), re = /(\d{1,2})\.\s*(\d{1,2})(?:\.(\d{2,4}))?/g; let m;
+  while ((m = re.exec(txt))) {
+    const d = Number(m[1]), mo = Number(m[2]); if (d < 1 || d > 31 || mo < 1 || mo > 12) continue;
+    let y = m[3] ? Number(m[3]) : Number(t.slice(0, 4)); if (y < 100) y += 2000;
+    let iso = `${y}-${pad(mo)}-${pad(d)}`; if (!m[3] && iso > t) iso = `${y - 1}-${pad(mo)}-${pad(d)}`;
+    if (isoOf(parseISO(iso)) === iso) out.push(iso);
+  }
+  return [...new Set(out)].sort();
+}
+function rzGeldHTML(r) {
+  const p = byId('patienten', r.patientId); if (!p) return '';
+  if ((p.kostentraeger || 'GKV') === 'GKV') {
+    const ab = r.abgegebenAm ? `<button class="btn sm" data-a="rzabgabe" data-id="${r.id}" title="Abgabe rückgängig">📤 ${de(r.abgegebenAm)}</button>` : (rezeptInfo(r).rest <= 0 || r.status === 'abgeschlossen') && rezDa(r).length ? `<button class="btn sm pri" data-a="rzabgabe" data-id="${r.id}" title="An Praxis abgegeben">📤 Abgeben</button>` : '';
+    if (p.zzBefreit) return ab + '<span class="badge">ZZ befreit</span>';
+    const z = zuzahlung(r, p);
+    return ab + zzBtn(r, z);
+  }
+  return geldPrivat(r);
+}
+function zzBtn(r, z) {
+    return `<button class="btn sm" data-a="zztoggle" data-id="${r.id}" title="Zuzahlung: ${eur(z.fix)} € + 10 % (${eur(z.prozent)} €) – antippen: kassiert/offen">${r.zz === 'kassiert' ? '✓ ' : ''}ZZ ${eur(z.betrag)} €${r.zz === 'kassiert' ? '' : ' offen'}</button>`;
+}
+function geldPrivat(r) {
+  const rc = byId('rechnungen', r.rechnungId);
+  const ql = `<button class="btn sm" data-a="qliste" data-id="${r.id}" title="Quittungsliste zum Unterschreiben">🖊</button>`;
+  return ql + (rc ? `<button class="btn sm" data-a="openre" data-id="${rc.id}">💶 ${esc(rc.nr)}${rc.status === 'bezahlt' ? ' ✓' : ''}</button>` : `<button class="btn sm pri" data-a="newre" data-id="${r.id}">💶 Rechnung</button>`);
+}
+function ampel(p) {
+  const vs = live('besuche').filter(v => v.patientId === p.id && v.status).sort(byDate);
+  const l3 = vs.slice(-3), l2 = vs.slice(-2), l10 = vs.slice(-10), ab = l10.filter(v => v.status === 'abgesagt').length;
+  if (l3.length === 3 && l3.every(v => v.status === 'abgesagt')) return { lvl: 'bad', txt: '🔴 3× Absage in Folge – Abbruch prüfen' };
+  if ((l2.length === 2 && l2.every(v => v.status === 'abgesagt')) || (l10.length >= 5 && ab / l10.length > 0.3)) return { lvl: 'warn', txt: `🟡 Absagen ${ab}/${l10.length}` };
+  return null;
+}
+const AUFNAHME = ['kooperativ', 'steht mit leichter Unterstützung selbstständig auf', 'nicht isoliert / keine akute Infektion', 'Original-VO: Hausbesuch angekreuzt + Arztunterschrift', 'Frequenz passt zur Tour (1–2x/Woche)', 'Zuzahlung bzw. Befreiung geklärt', 'Rechnungsadresse bekannt (ZZ / PKV)'];
+function kapazitaet(e, tag) {
+  if (!e?.kapazitaet) return '';
+  const ids = new Set(); live('bloecke').filter(b => b.tag === tag && b.einrichtungId === e.id).forEach(b => blockPatients(b).forEach(p => ids.add(p.id)));
+  const n = ids.size, k = Number(e.kapazitaet);
+  return `<span class="badge ${n >= k ? 'b-bad' : n >= k - 2 ? 'b-warn' : 'b-ok'}">${n}/${k} Plätze${n >= k ? ' – Warteliste' : ''}</span>`;
+}
+function rezeptKarteHTML(pid) {
+  const rs = live('rezepte').filter(r => r.patientId === pid).sort(byDate);
+  const ohne = live('besuche').filter(v => v.patientId === pid && v.status === 'da' && !v.hist && !byId('rezepte', v.rezeptId)).sort(byDate);
+  const hist = live('besuche').filter(v => v.patientId === pid && v.hist).sort(byDate);
+  const blocks = rs.map((r, i) => {
+    const ri = rezeptInfo(r), da = rezDa(r), voll = ri.rest <= 0;
+    const zr = da.length ? `behandelt ${de(da[0].datum)} – ${de(da[da.length - 1].datum)}` : 'noch keine Behandlung';
+    return `<div class="rzb${voll ? ' full' : ''}"><div class="row"><div class="grow"><b>VO ${de(r.datum)}</b> · ${esc(r.heilmittel)} ${r.einheiten}x${r.hausbesuch ? ' HB' : ''}${r.blanko ? ' · Blanko' : ''}<br><span class="mut">${zr}</span></div>
+      ${r.bericht ? '<span class="badge b-blue">+ Bericht</span>' : ''}<span class="badge${voll ? ' b-ok' : ''}">${voll ? '✓ ' : ''}${ri.used}/${r.einheiten}</span>${r.status === 'abgeschlossen' ? '<span class="badge">abgeschl.</span>' : ''}</div>
+      ${voll ? '' : ri.w.filter(w => w.lvl === 'bad' || w.lvl === 'warn').map(wBadge).join('')}
+      <div class="dg">${da.map((v, j) => `<span data-a="editvisit" data-id="${v.id}"><b>${j + 1}.</b> ${de(v.datum)}</span>`).join('') || '<span class="out">–</span>'}</div>
+      <div class="row" style="margin-top:8px">${i > 0 && da.length ? `<button class="btn sm" data-a="mvvisit" data-id="${da[0].id}" data-to="${rs[i - 1].id}" title="Ersten Termin dem vorherigen Rezept zuordnen">⬆ 1. Termin</button>` : ''}${i < rs.length - 1 && da.length ? `<button class="btn sm" data-a="mvvisit" data-id="${da[da.length - 1].id}" data-to="${rs[i + 1].id}" title="Letzten Termin dem nächsten Rezept zuordnen">⬇ letzter Termin</button>` : ''}
+      ${rzGeldHTML(r)}<span class="grow"></span><button class="btn sm" data-a="rzcopy" data-id="${r.id}" title="Termine kopieren">📋</button><button class="btn sm" data-a="rzprint" data-id="${r.id}" title="Nachweis drucken">🖨</button><button class="btn sm" data-a="editrz" data-id="${r.id}">✎</button></div></div>`;
+  }).join('');
+  const oh = ohne.length ? `<div class="rzb none"><b>⚠ ${ohne.length} Behandlung${ohne.length > 1 ? 'en' : ''} ohne Rezept</b><div class="dg">${ohne.map(v => `<span class="out" data-a="editvisit" data-id="${v.id}">${de(v.datum)}</span>`).join('')}</div></div>` : '';
+  const hi = hist.length ? `<details class="rzb" style="border-color:#cbd5e1"><summary><b>Frühere Behandlungen ohne Rezept</b> · ${hist.length} · ${de(hist[0].datum)} – ${de(hist[hist.length - 1].datum)}</summary><div class="dg">${hist.map(v => `<span class="out" data-a="editvisit" data-id="${v.id}">${de(v.datum)}</span>`).join('')}</div></details>` : '';
+  return (hi + blocks + oh || '<div class="mut">Noch kein Rezept erfasst.</div>') + `<div class="row" style="margin-top:6px"><button class="btn sm" data-a="multivisit" data-id="${pid}">📝 Termine als Liste eintragen</button>${rs.length ? `<button class="btn sm" data-a="reassign" data-id="${pid}">⟳ Automatisch zuordnen</button>` : ''}</div>`;
+}
+function latestBericht(pid) { return live('berichte').filter(b => b.patientId === pid).sort(byDate).pop() || null; }
+
+/* ---------- Textbausteine: Platzhalter ---------- */
+const TOK = {
+  'Der Patient': ['Der Patient', 'Die Patientin'], 'der Patient': ['der Patient', 'die Patientin'],
+  'dem Patienten': ['dem Patienten', 'der Patientin'], 'des Patienten': ['des Patienten', 'der Patientin'],
+  'den Patienten': ['den Patienten', 'die Patientin'], 'Er': ['Er', 'Sie'], 'er': ['er', 'sie'],
+  'sein': ['sein', 'ihr'], 'seine': ['seine', 'ihre'], 'seinen': ['seinen', 'ihren'], 'seinem': ['seinem', 'ihrem'],
+  'seiner': ['seiner', 'ihrer'], 'seines': ['seines', 'ihres'], 'ihn': ['ihn', 'sie'], 'ihm': ['ihm', 'ihr'],
+};
+function tokCtx(p, r) { return { g: p?.geschlecht === 'w' ? 1 : 0, 'VO-Datum': r ? de(r.datum) : '…', Rezeptwunsch: r ? rzWunsch(r) : '…', Frequenz: r?.freq ? `${r.freq}x wöchentlich` : 'regelmäßig' }; }
+function fill(text, ctx) { return String(text).replace(/\{([^}]+)\}/g, (m, k) => TOK[k] ? TOK[k][ctx.g] : (ctx[k] ?? m)); }
+function planSatz(plan) {
+  const it = (plan || []).map(id => byId('massnahmen', id)?.satz).filter(Boolean);
+  if (!it.length) return '';
+  const list = it.length === 1 ? it[0] : `${it.slice(0, -1).join(', ')} sowie ${it[it.length - 1]}`;
+  return `Die Therapie umfasst ${list}.`;
+}
+function autoChips(feld, p, r) {
+  const out = [];
+  if (feld === 'stand') { const s = planSatz(p.plan); if (s) out.push(s); }
+  if (feld === 'besonderheiten' && r) {
+    for (const u of live('unterbrechungen').filter(u => u.patientId === p.id && (u.bis || '9999') >= r.datum).sort((a, b) => a.von < b.von ? -1 : 1)) {
+      const zr = u.bis ? `vom ${de(u.von)} bis ${de(u.bis)}` : `seit dem ${de(u.von)}`;
+      out.push(u.typ === 'kh' ? `Die Behandlung war ${zr} aufgrund eines Krankenhausaufenthalts unterbrochen.` : `Die Behandlung wurde ${zr} pausiert.`);
+    }
+    const vs = live('besuche').filter(v => v.rezeptId === r.id);
+    const ab = vs.filter(v => v.status === 'abgesagt').length, au = vs.filter(v => v.status === 'ausfall').length;
+    if (ab + au) out.push(`Im Behandlungszeitraum ${ab + au === 1 ? 'ist ein Termin' : `sind ${ab + au} Termine`} ausgefallen${au ? ` (davon ${au} wegen Krankheit/Pflegesituation)` : ''}.`);
+  }
+  if (feld === 'durchfuehrung' && r) out.push(`Die Behandlung wurde gemäß der Verordnung vom ${de(r.datum)} durchgeführt.`);
+  return out;
+}
+
+/* ---------- Seitenaufbau für Druck/PDF/Fax (Zeichnen in mm auf A4) ---------- */
+const PT = 0.3528; // 1 pt in mm
+const FONT = 'Calibri, Carlito, Arial, Helvetica, sans-serif';
+function newPage(dpi) {
+  const s = dpi / 25.4, c = document.createElement('canvas');
+  c.width = Math.round(210 * s); c.height = Math.round(297 * s);
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+  x.scale(s, s); x.fillStyle = '#000'; x.strokeStyle = '#000'; x.lineWidth = 0.25;
+  return { c, x };
+}
+let _scratch = null;
+const scratch = () => (_scratch ||= document.createElement('canvas').getContext('2d'));
+function setF(x, pt, st = {}) { x.font = `${st.i ? 'italic ' : ''}${st.b ? 'bold ' : ''}${(pt * PT).toFixed(3)}px ${FONT}`; }
+function wrapRich(x, segs, maxW, pt) {
+  const lines = [[]]; let w = 0;
+  for (const sg of segs) {
+    String(sg.t ?? '').split('\n').forEach((para, pi) => {
+      if (pi > 0) { lines.push([]); w = 0; }
+      for (const word of para.split(/[ \t]+/)) {
+        if (!word) continue;
+        setF(x, pt, sg); const ww = x.measureText(word).width, sp = x.measureText(' ').width;
+        const cur = lines[lines.length - 1], need = (cur.length ? sp : 0) + ww;
+        if (cur.length && w + need > maxW) { lines.push([{ t: word, i: sg.i, b: sg.b }]); w = ww; }
+        else { cur.push({ t: word, i: sg.i, b: sg.b, sp: cur.length > 0 }); w += need; }
+      }
+    });
+  }
+  return lines;
+}
+function drawLines(x, lines, X, Y, pt, lh) {
+  let y = Y;
+  for (const ln of lines) { let cx = X; for (const wd of ln) { setF(x, pt, wd); if (wd.sp) cx += x.measureText(' ').width; x.fillText(wd.t, cx, y); cx += x.measureText(wd.t).width; } y += lh; }
+}
+const base = pt => 1.4 + pt * PT * 0.85; // Abstand Kastenoberkante → erste Grundlinie
+
+function berichtSegs(k, t) {
+  t = String(t || '').trim() || '-';
+  if (k === 'abbruch') return [{ t, i: true }];
+  if (k === 'fortsetzung') return [{ t: 'Fortsetzung der Therapie vorgeschlagen:', i: true }, { t: t === '-' ? '' : t }];
+  return [{ t }];
+}
+function layoutBericht(x, d, pt, minBox) {
+  const m = x || scratch(), L = 18, R = 192, lh = pt * PT * 1.38;
+  let y = 20;
+  if (x) { setF(x, 13); x.fillText('Therapiebericht', L, y); }
+  y += 4;
+  const col = L + 58;
+  const rows = [['Name', d.name], ['Vorname', d.vorname], ['Geburtsdatum', d.geb], ['Verordnender Arzt', d.arzt], ['Zeitraum der Behandlung', d.zeitraum]];
+  for (const [lab, val] of rows) {
+    const lines = wrapRich(m, [{ t: val }], R - col - 4, pt);
+    const h = Math.max(7, lines.length * lh + 2.6);
+    if (x) { x.strokeRect(L, y, col - L, h); x.strokeRect(col, y, R - col, h); setF(x, pt); x.fillText(lab, L + 2, y + base(pt)); drawLines(x, lines, col + 2, y + base(pt), pt, lh); }
+    y += h;
+  }
+  for (const [k, lab] of FELDER) {
+    y += 5.2;
+    if (x) { setF(x, pt); x.fillText(lab, L, y); }
+    y += 2.4;
+    const lines = wrapRich(m, berichtSegs(k, d.felder[k]), R - L - 3, pt);
+    const h = Math.max(minBox, lines.length * lh + 3);
+    if (x) { x.strokeRect(L, y, R - L, h); drawLines(x, lines, L + 1, y + base(pt), pt, lh); }
+    y += h;
+  }
+  const fy = Math.max(y + 16, 272);
+  if (x) {
+    setF(x, pt); x.fillText(d.datum, L + 3, fy - 1.2); x.beginPath(); x.moveTo(L, fy); x.lineTo(L + 52, fy); x.stroke();
+    x.fillText(d.therapeut, 103, fy - 1.2); x.beginPath(); x.moveTo(100, fy); x.lineTo(R, fy); x.stroke();
+    x.fillText('Datum', L, fy + 5.5); x.fillText('Behandelnder Physiotherapeut', 100, fy + 5.5);
+  }
+  return fy + 8;
+}
+function renderBericht(d, dpi) {
+  for (const [pt, mb] of [[10, 18], [10, 12], [9.5, 9], [9, 7], [8.5, 6], [8, 5]]) {
+    if (layoutBericht(null, d, pt, mb) <= 290 || pt === 8) { const { c, x } = newPage(dpi); layoutBericht(x, d, pt, mb); return c; }
+  }
+}
+function berichtData(b) {
+  const p = byId('patienten', b.patientId) || {}, a = byId('aerzte', b.arztId);
+  const zr = b.modus === 'fortfuehrend' ? `Die Behandlung wurde durchgeführt vom ${de(b.von)} fortführend` : `Die Behandlung wurde durchgeführt vom ${de(b.von)} bis ${b.bis > b.datum ? 'voraussichtlich ' : ''}${de(b.bis)}`;
+  return { name: p.name || p.kuerzel || '', vorname: p.vorname || '', geb: de(p.geb), arzt: a?.name || '', zeitraum: zr, felder: b.felder, datum: de(b.datum), therapeut: DB.settings.name || '' };
+}
+function layoutBrief(x, f, pt) {
+  const m = x || scratch(), L = 22, R = 190, lh = pt * PT * 1.45;
+  let y = 20;
+  if (x) { setF(x, 11, { b: 1 }); x.fillText(f.absender[0], L, y); setF(x, 9.5); f.absender.slice(1).forEach((s, i) => x.fillText(s, L, y + 5 + i * 4.4)); }
+  y = 56;
+  if (x) {
+    setF(x, 11); x.fillText(`An: ${f.an || ''}`, L, y); if (f.fax) x.fillText(`Fax: ${f.fax}`, L, y + 5.5);
+    x.textAlign = 'right'; x.fillText(f.ortDatum, R, y); x.textAlign = 'left';
+    setF(x, 11, { b: 1 }); x.fillText(f.betreff, L, y + 19);
+  }
+  y += 32;
+  const para = (t, ind = 0) => { const ls = wrapRich(m, [{ t }], R - L - ind, pt); if (x) drawLines(x, ls, L + ind, y, pt, lh); y += ls.length * lh; };
+  para(f.anrede); y += lh;
+  for (const t of f.absaetze) { para(t); y += lh * 0.6; }
+  for (const li of f.listen) {
+    if (!li.items.length) continue;
+    para(li.titel); y += lh * 0.4;
+    for (const t of li.items) { if (x) { setF(x, pt); x.fillText('•', L + 2, y); } para(t, 7); }
+    y += lh * 0.6;
+  }
+  for (const t of f.schluss) { para(t); y += lh * 0.3; }
+  y += lh * 0.8; para('Mit freundlichen Grüßen,'); y += lh * 1.2;
+  for (const t of f.unterschrift) para(t);
+  if (f.anlagen) { y += lh; para(f.anlagen); }
+  return y;
+}
+function renderBrief(f, dpi) {
+  for (const pt of [11, 10.5, 10, 9.5, 9, 8.5, 8]) {
+    if (layoutBrief(null, f, pt) <= 285 || pt === 8) { const { c, x } = newPage(dpi); layoutBrief(x, f, pt); return c; }
+  }
+}
+function renderVerlauf(p) {
+  const pages = []; let cur, y;
+  const L = 18, R = 192, pt = 9.5, lh = pt * PT * 1.4;
+  const head = (cont) => {
+    cur = newPage(200); const x = cur.x; pages.push(cur.c);
+    setF(x, 13); x.fillText('Verlaufsdokumentation' + (cont ? ' (Fortsetzung)' : ''), L, 20);
+    setF(x, pt); x.fillText(`${pName(p) || p.kuerzel}  ·  geb. ${de(p.geb, 1)}  ·  ${p.kuerzel}`, L, 27);
+    y = 36; setF(x, pt, { b: 1 }); x.fillText('Datum', L, y); x.fillText('Status', L + 22, y); x.fillText('Maßnahmen / Notiz', L + 62, y);
+    y += 2; x.beginPath(); x.moveTo(L, y); x.lineTo(R, y); x.stroke(); y += 5;
+  };
+  head(false);
+  const items = [
+    ...live('besuche').filter(v => v.patientId === p.id).map(v => ({ d: v.datum, v })),
+    ...live('unterbrechungen').filter(u => u.patientId === p.id).map(u => ({ d: u.von, u })),
+  ].sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0);
+  for (const it of items) {
+    const x = cur.x;
+    if (it.u) {
+      if (y + 8 > 285) head(true);
+      const t = `${it.u.typ === 'kh' ? 'Krankenhaus' : 'Therapiepause'} ${de(it.u.von)} – ${it.u.bis ? de(it.u.bis) : 'offen'}`;
+      cur.x.setLineDash([1.2, 1]); cur.x.beginPath(); cur.x.moveTo(L, y - 1); cur.x.lineTo(R, y - 1); cur.x.stroke(); cur.x.setLineDash([]);
+      setF(cur.x, pt, { b: 1 }); cur.x.fillText(t, L, y + 3.5); y += 8; continue;
+    }
+    const v = it.v, rz = byId('rezepte', v.rezeptId);
+    const txt = [(v.massnahmen || []).map(id => byId('massnahmen', id)?.kurz).filter(Boolean).join(', '), v.notiz].filter(Boolean).join(' – ') + (rz ? ` [${rz.heilmittel} VO ${de(rz.datum)}]` : '');
+    const ls = wrapRich(scratch(), [{ t: txt || '-' }], R - L - 62, pt);
+    const h = ls.length * lh + 1.5;
+    if (y + h > 285) head(true);
+    setF(cur.x, pt); cur.x.fillText(de(v.datum), L, y); cur.x.fillText(STATUS[v.status] || '', L + 22, y);
+    drawLines(cur.x, ls, L + 62, y, pt, lh); y += h;
+  }
+  return pages;
+}
+function renderRecovery(code) {
+  const { c, x } = newPage(200);
+  setF(x, 16, { b: 1 }); x.fillText('Notfall-Schlüssel – Praxis-App', 22, 30);
+  setF(x, 11); x.fillText(`Erstellt am ${de(today(), 1)} für ${DB?.settings?.name || ''}`, 22, 40);
+  x.strokeRect(22, 52, 166, 26); setF(x, 18, { b: 1 }); x.fillText(code, 28, 68);
+  setF(x, 11);
+  const t = 'Mit diesem Schlüssel kannst du ein vergessenes Passwort ersetzen. Wer diesen Schlüssel hat, kann die Patientendaten entschlüsseln. Bewahre das Blatt deshalb verschlossen zu Hause auf (z. B. bei wichtigen Unterlagen) und nicht zusammen mit Handy oder Laptop.';
+  drawLines(x, wrapRich(x, [{ t }], 166, 11), 22, 92, 11, 11 * PT * 1.5);
+  return c;
+}
+async function printCanvases(cs) {
+  const p = $('#print'); p.innerHTML = '';
+  await Promise.all(cs.map(c => new Promise(res => { const i = new Image(); i.onload = res; i.src = c.toDataURL('image/png'); p.appendChild(i); })));
+  window.print();
+}
+async function saveJpegs(cs, names) {
+  for (let i = 0; i < cs.length; i++) { const b = await new Promise(r => cs[i].toBlob(r, 'image/jpeg', 0.9)); dl(b, names[i]); await sleep(500); }
+}
+async function makePdf(cs) {
+  const parts = [], offs = []; let len = 0;
+  const add = b => { if (typeof b === 'string') b = te.encode(b); parts.push(b); len += b.length; };
+  const jpgs = await Promise.all(cs.map(c => new Promise(r => c.toBlob(b => b.arrayBuffer().then(a => r(new Uint8Array(a))), 'image/jpeg', 0.85))));
+  const obj = (id, body) => { offs[id] = len; add(`${id} 0 obj\n`); for (const b of [].concat(body)) add(b); add('\nendobj\n'); };
+  add('%PDF-1.4\n'); add(new Uint8Array([37, 226, 227, 207, 211, 10]));
+  obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
+  obj(2, `<< /Type /Pages /Kids [${cs.map((_, i) => `${3 + 3 * i} 0 R`).join(' ')}] /Count ${cs.length} >>`);
+  const W = 595.28, H = 841.89;
+  cs.forEach((c, i) => {
+    const id = 3 + 3 * i, cont = `q ${W} 0 0 ${H} 0 0 cm /Im0 Do Q`;
+    obj(id, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /XObject << /Im0 ${id + 2} 0 R >> >> /Contents ${id + 1} 0 R >>`);
+    obj(id + 1, [`<< /Length ${cont.length} >>\nstream\n`, cont, '\nendstream']);
+    obj(id + 2, [`<< /Type /XObject /Subtype /Image /Width ${c.width} /Height ${c.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpgs[i].length} >>\nstream\n`, jpgs[i], '\nendstream']);
+  });
+  const xref = len, total = 3 + 3 * cs.length;
+  let x = `xref\n0 ${total}\n0000000000 65535 f \n`;
+  for (let i = 1; i < total; i++) x += String(offs[i]).padStart(10, '0') + ' 00000 n \n';
+  add(x); add(`trailer\n<< /Size ${total} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+  return new Blob(parts, { type: 'application/pdf' });
+}
+async function deliverPdf(cs, name, share) {
+  const blob = await makePdf(cs);
+  if (share && navigator.canShare) { const f = new File([blob], name, { type: 'application/pdf' }); if (navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f], title: name }); } catch {} return; } }
+  dl(blob, name);
+}
+async function copyText(t, msg) {
+  try { await navigator.clipboard.writeText(t); toast(msg || 'Kopiert ✓'); }
+  catch { const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); toast(msg || 'Kopiert ✓'); } catch { prompt('Bitte kopieren:', t); } ta.remove(); }
+}
+const stamp = () => today().replace(/-/g, '');
+
+/* ---------- Formulare ---------- */
+function fieldHTML(f, o) {
+  const v = o?.[f.k] ?? f.d ?? '';
+  const L = `<span>${esc(f.l)}</span>`;
+  switch (f.t) {
+    case 'select': return `<label class="f">${L}<select name="${f.k}">${f.o.map(([val, lab]) => `<option value="${esc(val)}"${String(val) === String(v) ? ' selected' : ''}>${esc(lab)}</option>`).join('')}</select></label>`;
+    case 'textarea': return `<label class="f">${L}<textarea name="${f.k}" placeholder="${esc(f.ph || '')}">${esc(v)}</textarea></label>`;
+    case 'check': return `<label class="cb"><input type="checkbox" name="${f.k}"${v ? ' checked' : ''}> ${esc(f.l)}</label>`;
+    case 'checks': return `<div class="f">${L}<div class="cbs">${f.o.length ? f.o.map(([val, lab]) => `<label class="cb"><input type="checkbox" data-multi="1" name="${f.k}" value="${esc(val)}"${(v || []).includes(val) ? ' checked' : ''}> ${esc(lab)}</label>`).join('') : '<span class="mut">– keine Einträge –</span>'}</div></div>`;
+    case 'html': return f.html;
+    default: return `<label class="f">${L}<input type="${f.t || 'text'}" name="${f.k}" value="${esc(v)}"${f.req ? ' required' : ''}${f.ph ? ` placeholder="${esc(f.ph)}"` : ''}${f.t === 'number' ? ' step="any"' : ''}></label>`;
+  }
+}
+function readForm(f) {
+  const o = {};
+  for (const el of f.elements) {
+    if (!el.name) continue;
+    if (el.type === 'checkbox') { if (el.dataset.multi) { o[el.name] = o[el.name] || []; if (el.checked) o[el.name].push(el.value); } else o[el.name] = el.checked; }
+    else if (el.type === 'number') o[el.name] = el.value === '' ? null : Number(el.value);
+    else o[el.name] = el.value.trim();
+  }
+  return o;
+}
+function openForm({ title, fields, obj, onSave, onDelete, saveLabel }) { S.modal = { title, fields, obj, onSave, onDelete, saveLabel }; render(); }
+function modalHTML() {
+  const m = S.modal;
+  return `<div class="modal" data-a="modalbg"><div class="sheet"><form data-f="modal"><div class="row"><h2 class="grow">${esc(m.title)}</h2><button type="button" class="btn sm" data-a="modalclose">✕</button></div>
+  ${m.fields.map(f => fieldHTML(f, m.obj)).join('')}
+  <div class="row" style="margin-top:8px"><button class="btn pri grow" type="submit">${esc(m.saveLabel || 'Speichern')}</button>${m.onDelete ? '<button type="button" class="btn danger" data-a="modaldel">Löschen</button>' : ''}</div></form></div></div>`;
+}
+
+/* ---------- Zustand der Oberfläche ---------- */
+const S = { tab: 'heute', view: null, date: null, sort: false, names: true, q: '', draft: null, fax: null, modal: null, lock: null, recCode: null, dirty: false, busy: false };
+function setDirty(b) { S.dirty = b; const d = $('#dirty'); if (d) d.classList.toggle('on', b); }
+function openView(v) { v.prev = S.view; S.view = v; render(false); }
+
+function render(keep = true) {
+  const y = window.scrollY, root = $('#root');
+  if (!DB || S.lock === 'showcode') { root.innerHTML = lockHTML(); if (VAULT && !S.busy) root.querySelector('input[type=password]')?.focus(); return; }
+  root.innerHTML = `<header class="top"><span class="t">${esc(DB.settings.praxis || 'Praxis-App')}</span><span id="dirty" class="dot${S.dirty ? ' on' : ''}" title="Speichert …"></span>
+    <button class="iconbtn" data-a="names" title="Namen ein-/ausblenden">${S.names ? '👁' : '🙈'}</button><button class="iconbtn" data-a="lock" title="Sperren">🔒</button></header>
+    <main>${viewHTML()}</main>
+    <nav class="tabs">${[['heute', '📋', 'Heute'], ['patienten', '👥', 'Patienten'], ['uebersicht', '📅', 'Übersicht'], ['berichte', '📄', 'Büro'], ['mehr', '⚙️', 'Mehr']].map(([k, i, l]) => `<button class="${S.tab === k ? 'on' : ''}" data-a="tab" data-k="${k}"><span class="ic">${i}</span>${l}</button>`).join('')}</nav>
+    ${S.modal ? modalHTML() : ''}`;
+  if (keep) window.scrollTo(0, y); else window.scrollTo(0, 0);
+}
+function viewHTML() {
+  const v = S.view;
+  if (v) {
+    if (v.type === 'patient') return patientHTML(v.id);
+    if (v.type === 'bericht') return berichtHTML();
+    if (v.type === 'fax') return faxHTML();
+    if (v.type === 'rechnung') return rechnungHTML();
+    if (v.type === 'vertrag') return vertragHTML(v.id);
+    if (v.type === 'monat') return monatHTML();
+    if (v.type === 'sub') return (SUB[v.k] || (() => ''))();
+  }
+  return { heute: heuteHTML, patienten: patientenHTML, uebersicht: uebersichtHTML, berichte: berichteHTML, mehr: mehrHTML }[S.tab]();
+}
+const backBtn = () => `<button class="btn sm" data-a="back">← Zurück</button>`;
+const wBadge = w => `<span class="badge ${w.lvl ? 'b-' + w.lvl : ''}">${esc(w.txt)}</span>`;
+
+/* ---------- Sperrbildschirm ---------- */
+function lockHTML() {
+  if (S.lock === 'showcode') return `<div class="lock"><div class="card"><h2>Dein Notfall-Schlüssel</h2>
+    <p>Falls du dein Passwort vergisst, ist dieser Schlüssel der <b>einzige</b> Weg zurück an deine Daten. Drucke ihn aus oder schreib ihn ab und bewahre ihn zu Hause sicher auf.</p>
+    <div class="reckey">${esc(S.recCode)}</div>
+    <div class="row" style="margin:12px 0"><button class="btn" data-a="printrec">🖨 Ausdrucken</button></div>
+    <label class="cb"><input type="checkbox" id="recok"> Ich habe den Schlüssel sicher aufbewahrt.</label>
+    <button class="btn pri" style="width:100%;margin-top:10px" data-a="codeok">Weiter</button></div></div>`;
+  if (!VAULT) return `<div class="lock"><div class="card"><h2>Willkommen 👋</h2>
+    <p class="mut">Deine Daten werden verschlüsselt auf diesem Gerät gespeichert. Wähle ein Passwort (mind. 8 Zeichen), das du dir gut merken kannst.</p>
+    <form data-f="setup"><label class="f">Passwort<input type="password" name="pw" required minlength="8" autocomplete="new-password"></label>
+    <label class="f">Passwort wiederholen<input type="password" name="pw2" required minlength="8" autocomplete="new-password"></label>
+    <button class="btn pri" style="width:100%" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Einen Moment …' : 'Neu einrichten'}</button></form></div>
+    <div class="card"><h3>Schon auf einem anderen Gerät eingerichtet?</h3><form data-f="setupimport">
+    <label class="f">Sync-Datei<input type="file" name="file" accept=".json,application/json" required></label>
+    <label class="f">Passwort<input type="password" name="pw" required autocomplete="current-password"></label>
+    <button class="btn" style="width:100%" ${S.busy ? 'disabled' : ''}>Daten übernehmen</button></form></div></div>`;
+  if (S.lock === 'recover') return `<div class="lock"><div class="card"><h2>Passwort vergessen</h2>
+    <form data-f="recover"><label class="f">Notfall-Schlüssel<input name="code" required placeholder="XXXX-XXXX-…" autocapitalize="characters"></label>
+    <label class="f">Neues Passwort<input type="password" name="pw" required minlength="8"></label>
+    <label class="f">Neues Passwort wiederholen<input type="password" name="pw2" required minlength="8"></label>
+    <button class="btn pri" style="width:100%" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Einen Moment …' : 'Passwort neu setzen'}</button></form>
+    <p><a class="mut" data-a="lockmode" data-k="">← zurück zur Anmeldung</a></p></div></div>`;
+  return `<div class="lock"><div class="card"><h2>🔒 Praxis-App</h2><form data-f="unlock">
+    <label class="f">Passwort<input type="password" name="pw" required autofocus autocomplete="current-password"></label>
+    <button class="btn pri" style="width:100%" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Entsperre …' : 'Entsperren'}</button></form>
+    <p><a class="mut" data-a="lockmode" data-k="recover">Passwort vergessen?</a></p></div><p class="mut" style="text-align:center">Version ${APP_VERSION}</p></div>`;
+}
+async function lock() {
+  await flush(); DB = null; DK = null; RAW = null;
+  Object.assign(S, { view: null, draft: null, fax: null, modal: null, lock: null, tab: 'heute' });
+  $('#print').innerHTML = ''; render();
+}
+
+/* ---------- Ansicht: Heute ---------- */
+function heuteHTML() {
+  const d = S.date || today(), tag = wd(d);
+  const blocks = live('bloecke').filter(b => b.tag === tag).sort((a, b) => t2m(a.start) - t2m(b.start));
+  const vis = live('besuche').filter(v => v.datum === d);
+  const cnt = s => vis.filter(v => v.status === s).length;
+  let h = `<div class="card"><div class="row"><button class="btn sm" data-a="day" data-n="-1">◀</button>
+    <div class="grow" style="text-align:center"><b>${WTAG[parseISO(d).getDay()]}, ${de(d, 1)}</b>${d !== today() ? ` <button class="btn sm" data-a="day" data-n="0">Heute</button>` : ''}</div>
+    <button class="btn sm" data-a="day" data-n="1">▶</button></div>
+    <div class="row" style="margin-top:8px"><span class="badge b-ok">✓ ${cnt('da')} behandelt</span><span class="badge b-warn">${cnt('abgesagt')} Absage</span><span class="badge b-bad">${cnt('ausfall')} Ausfall</span>
+    <span class="grow"></span><button class="btn sm ${S.sort ? 'pri' : ''}" data-a="sortmode">↕ Reihenfolge</button></div></div>`;
+  if (!blocks.length) h += `<div class="card mut">Für ${WTAG[parseISO(d).getDay()]} ist kein Tourplan angelegt (Mehr › Tourplan).</div>`;
+  for (const b of blocks) {
+    const e = byId('einrichtungen', b.einrichtungId), ps = blockPatients(b);
+    let t = t2m(b.start), rows = '';
+    for (const p of ps) {
+      const ub = openUb(p.id, d), v = vis.find(v => v.patientId === p.id);
+      let zeit = '';
+      if (!ub) { const m = Number(p.minuten) || 20; zeit = `${m2t(t)}–${m2t(t + m)}`; t += m; }
+      rows += rowHTML(p, b, d, v, ub, zeit);
+    }
+    const over = t - t2m(b.ende);
+    h += `<div class="card"><div class="row"><div class="grow"><b>${esc(b.start)}–${esc(b.ende)}</b> · ${esc(e?.name || '?')} ${kapazitaet(e, b.tag)}${b.label ? ` <span class="mut">(${esc(b.label)})</span>` : ''}</div><span class="mut">${ps.length} Pat.</span></div>
+      ${over > 0 ? `<div class="overflow">⚠ Plan überzieht um ${over} Min.</div>` : ''}
+      ${rows || '<div class="mut" style="padding:8px 0">Noch keine Patienten in diesem Block.</div>'}
+      <div class="row" style="margin-top:8px;border-top:1px solid var(--line);padding-top:8px"><button class="btn sm" data-a="blockadd" data-b="${b.id}">+ Patient</button>${ps.length ? `<button class="btn sm" data-a="alleda" data-b="${b.id}">✓ Alle offenen = Da</button>` : ''}<span class="grow mut" style="text-align:right">🔁 jeden ${WTAG[b.tag % 7]}</span></div></div>`;
+  }
+  return h;
+}
+function rowHTML(p, b, d, v, ub, zeit) {
+  if (ub) return `<div class="pt paused"><div class="row"><span class="zeit">${ub.typ === 'kh' ? '🏥 KH' : '⏸️ Pause'} seit ${de(ub.von)}</span><a class="grow" data-a="openp" data-id="${p.id}">${pLabel(p)}</a><button class="btn sm" data-a="ubend" data-id="${ub.id}">Zurück ✓</button></div></div>`;
+  const r = v?.rezeptId ? byId('rezepte', v.rezeptId) : pickRezept(p, d);
+  const ri = r ? rezeptInfo(r, d) : null, st = v?.status;
+  const badges = r ? `<span class="badge${ri.rest <= 3 ? ' b-warn' : ''}">${esc(r.heilmittel)} ${ri.used}/${r.einheiten}</span>` + ri.w.filter(w => !/voll|Noch/.test(w.txt)).map(wBadge).join('') : `<span class="badge b-bad">kein gültiges Rezept</span>`;
+  const am = ampel(p);
+  const extra = (p.iso ? '<span class="badge b-bad">⚠ ISO / infektiös</span>' : '') + (am ? wBadge(am) : '') + (p.sturz === 'hoch' ? '<span class="badge b-bad">Sturz ↑</span>' : '') + (p.hilfsmittel ? `<span class="badge">${esc(p.hilfsmittel)}</span>` : '') + (p.kostentraeger && p.kostentraeger !== 'GKV' ? `<span class="badge b-blue">${esc(p.kostentraeger)}</span>` : '');
+  const B = (s, cls, txt, title) => `<button class="${cls}${st === s ? ' on' : ''}" data-a="quit" data-id="${p.id}" data-s="${s}" title="${title}">${txt}</button>`;
+  return `<div class="pt${st === 'da' ? ' done' : ''}"><div class="row"><span class="zeit">${zeit}</span><a class="grow" data-a="openp" data-id="${p.id}">${pLabel(p)}</a>
+    ${S.sort ? `<button class="btn sm" data-a="mv" data-b="${b.id}" data-id="${p.id}" data-n="-1">▲</button><button class="btn sm" data-a="mv" data-b="${b.id}" data-id="${p.id}" data-n="1">▼</button><button class="btn sm danger" data-a="rmblock" data-b="${b.id}" data-id="${p.id}" title="Aus diesem Block entfernen">✕</button>` : `<button class="btn sm" data-a="note" data-id="${p.id}" title="Notiz für heute">✎${v?.notiz ? ' •' : ''}</button>`}</div>
+    <div>${badges}${extra}${!r || (ri.folge && !hasNewer(p, r)) ? ` <button class="btn sm" data-a="folgerz" data-id="${p.id}" style="min-height:30px;padding:2px 8px">+ neues Rezept</button>` : ''}</div>${v?.notiz ? `<div class="mut">📝 ${esc(v.notiz)}</div>` : ''}
+    <div class="qbtns">${B('da', 'q-da', '✓ Da', 'Behandelt')}${B('abgesagt', 'q-ab', 'Absage', 'Patient hat abgesagt')}${B('ausfall', 'q-au', 'Ausfall', 'Ausfall wegen Pflege/Krankheit')}
+    <button data-a="ub" data-id="${p.id}" data-t="kh" title="Krankenhaus – Unterbrechung beginnt">🏥</button><button data-a="ub" data-id="${p.id}" data-t="pause" title="Therapiepause beginnt">⏸️</button></div></div>`;
+}
+
+/* ---------- Ansicht: Patienten ---------- */
+function patientenHTML() {
+  return `<div class="card"><div class="row"><input class="grow" style="font-size:16px;padding:10px;border:1px solid var(--line);border-radius:10px" placeholder="Suchen (Kürzel oder Name) …" value="${esc(S.q)}" data-in="q">
+    <button class="btn pri" data-a="newp">+ Patient</button></div></div><div id="plist">${plistHTML()}</div>`;
+}
+function plistHTML() {
+  const q = S.q.toLowerCase();
+  const ps = live('patienten').filter(p => !q || `${p.kuerzel} ${p.name} ${p.vorname}`.toLowerCase().includes(q));
+  const ein = live('einrichtungen'); let h = '';
+  const groups = [...ein.map(e => [e.name, ps.filter(p => p.einrichtungId === e.id), e]), ['Ohne Einrichtung', ps.filter(p => !byId('einrichtungen', p.einrichtungId)), null]];
+  for (const [name, list, e] of groups) {
+    if (!list.length) continue;
+    list.sort((a, b) => (a.status === 'aktiv' ? 0 : 1) - (b.status === 'aktiv' ? 0 : 1) || String(a.kuerzel).localeCompare(b.kuerzel));
+    h += `<div class="card"><h3>${esc(name)} · ${list.length}</h3>${list.map(p => {
+      const r = currentRezept(p), ri = r ? rezeptInfo(r) : null, ber = e?.bereiche.find(x => x.id === p.bereichId);
+      return `<div class="li" data-a="openp" data-id="${p.id}" style="cursor:pointer"><div class="grow">${pLabel(p)} <span class="mut">${esc(ber?.name || '')}${p.zimmer ? ' · Zi. ' + esc(p.zimmer) : ''}</span><br>
+        ${p.status !== 'aktiv' ? `<span class="badge">${esc(p.status)}</span>` : ''}${p.iso ? '<span class="badge b-bad">ISO</span>' : ''}${(a => a ? wBadge(a) : '')(ampel(p))}${r ? `<span class="badge">${esc(r.heilmittel)} ${ri.used}/${r.einheiten}</span>${ri.w.map(wBadge).join('')}` : '<span class="badge b-bad">kein Rezept</span>'}</div><span class="mut">›</span></div>`;
+    }).join('')}</div>`;
+  }
+  return h || `<div class="card mut">Noch keine Patienten. Tipp: Unter Mehr › Testdaten kannst du die App erst mal mit Beispielpatienten ausprobieren.</div>`;
+}
+function patientHTML(id) {
+  const p = byId('patienten', id); if (!p) return `${backBtn()}<p>Patient nicht gefunden.</p>`;
+  const e = byId('einrichtungen', p.einrichtungId), ber = e?.bereiche.find(x => x.id === p.bereichId), a = byId('aerzte', p.arztId);
+  const rz = live('rezepte').filter(r => r.patientId === id).sort(byDate).reverse();
+  const bl = (p.bloecke || []).map(bid => byId('bloecke', bid)).filter(Boolean).map(b => `${TAGE[b.tag]} ${b.start}`).join(', ');
+  const plan = (p.plan || []).map(mid => byId('massnahmen', mid)?.kurz).filter(Boolean).join(', ');
+  const items = [
+    ...live('besuche').filter(v => v.patientId === id).map(v => ({ d: v.datum, v })),
+    ...live('unterbrechungen').filter(u => u.patientId === id).map(u => ({ d: u.von, u })),
+  ].sort((x, y) => x.d < y.d ? 1 : x.d > y.d ? -1 : 0);
+  const berichte = live('berichte').filter(b => b.patientId === id).sort(byDate).reverse();
+  return `<div class="row" style="margin-bottom:10px">${backBtn()}<span class="grow"></span>${(p.kostentraeger || 'GKV') !== 'GKV' ? `<button class="btn sm" data-a="vertragdoc" data-id="${id}">📝 Vertrag</button><button class="btn sm" data-a="vertrag" data-id="${id}">💶 Preise</button>` : ''}<button class="btn sm" data-a="editp" data-id="${id}">✎ Bearbeiten</button></div>
+  <div class="card"><h2>${esc(p.kuerzel)} ${S.names ? `– ${esc(pName(p))}` : ''}</h2>
+    <div class="mut">${p.geb ? `geb. ${de(p.geb, 1)} · ` : ''}${esc(e?.name || '–')}${ber ? ' › ' + esc(ber.name) : ''}${p.zimmer ? ' · Zi. ' + esc(p.zimmer) : ''}</div>
+    ${(p.aufnahme || []).length < AUFNAHME.length && byId('einrichtungen', p.einrichtungId)?.typ === 'heim' ? `<div class="mut" style="margin-top:4px">Aufnahme-Check ${(p.aufnahme || []).length}/${AUFNAHME.length} (✎ Bearbeiten)</div>` : ''}
+    ${p.vertrag ? `<div class="mut">📝 Vertrag vom ${de(p.vertrag.datum, 1)} · ${esc(vertragArtText(p.vertrag.art))}</div>` : ''}
+    <div style="margin-top:6px"><span class="badge">${esc(p.kostentraeger || 'GKV')}</span>${p.status !== 'aktiv' ? `<span class="badge b-warn">${esc(p.status)}</span>` : ''}<span class="badge ${p.sturz === 'hoch' ? 'b-bad' : p.sturz === 'mittel' ? 'b-warn' : 'b-ok'}">Sturz: ${esc(p.sturz || '–')}</span>${p.hilfsmittel ? `<span class="badge">${esc(p.hilfsmittel)}</span>` : ''}</div>
+    <table class="vl" style="margin-top:8px"><tr><td class="mut">Arzt</td><td>${esc(a?.name || '–')}</td></tr><tr><td class="mut">Behandlungsplan</td><td>${esc(plan || '–')}</td></tr><tr><td class="mut">Tourplätze</td><td>${esc(bl || '–')} · ${p.minuten || 20} Min.</td></tr>${p.notiz ? `<tr><td class="mut">Notiz</td><td>${esc(p.notiz)}</td></tr>` : ''}</table></div>
+  <div class="card"><div class="row"><h3 class="grow">Rezepte &amp; Behandlungstage</h3>${rz.length ? `<button class="btn sm pri" data-a="folgerz" data-id="${id}">⚡ Folgerezept</button>` : ''}<button class="btn sm${rz.length ? '' : ' pri'}" data-a="newrz" data-id="${id}">+ Rezept</button></div>
+    ${rezeptKarteHTML(id)}</div>
+  <div class="card"><div class="row"><h3 class="grow">Berichte</h3><button class="btn sm pri" data-a="newber" data-id="${id}">+ Therapiebericht</button></div>
+    ${berichte.map(b => `<div class="li" data-a="openber" data-id="${b.id}" style="cursor:pointer"><div class="grow">Therapiebericht vom ${de(b.datum, 1)}</div><span class="mut">›</span></div>`).join('') || '<div class="mut">Noch kein Bericht.</div>'}</div>
+  <div class="card"><div class="row"><h3 class="grow">Verlauf</h3><button class="btn sm" data-a="addvisit" data-id="${id}">+ Nachtragen</button><button class="btn sm" data-a="printverlauf" data-id="${id}">🖨 Drucken</button></div>
+    ${items.slice(0, S.vAll ? 9999 : 12).map(it => it.u
+      ? `<div class="sep" data-a="editub" data-id="${it.u.id}" style="cursor:pointer">${it.u.typ === 'kh' ? '🏥 Krankenhaus' : '⏸️ Therapiepause'} ${de(it.u.von)} – ${it.u.bis ? de(it.u.bis) : 'offen'} ✎</div>`
+      : `<div class="li" data-a="editvisit" data-id="${it.v.id}" style="cursor:pointer"><span class="zeit" style="min-width:70px">${de(it.v.datum)}</span><div class="grow">${esc(STATUS[it.v.status] || '')}${it.v.notiz ? ` <span class="mut">– ${esc(it.v.notiz)}</span>` : ''}</div><span class="mut">✎</span></div>`).join('') || '<div class="mut">Noch keine Einträge.</div>'}${items.length > 12 && !S.vAll ? `<button class="btn sm" style="margin-top:8px" data-a="vall">Alle ${items.length} Einträge zeigen</button>` : ''}</div>`;
+}
+function patientFields(p) {
+  const orte = []; for (const e of live('einrichtungen')) for (const b of e.bereiche) orte.push([`${e.id}|${b.id}`, `${e.name} › ${b.name}`]);
+  const bl = live('bloecke').sort((a, b) => a.tag - b.tag || t2m(a.start) - t2m(b.start)).map(b => [b.id, `${TAGE[b.tag]} ${b.start}–${b.ende} · ${byId('einrichtungen', b.einrichtungId)?.name || '?'}${b.label ? ' (' + b.label + ')' : ''}`]);
+  return [
+    { k: 'name', l: 'Nachname' }, { k: 'vorname', l: 'Vorname' },
+    { k: 'geb', l: 'Geburtsdatum', t: 'date' }, { k: 'geschlecht', l: 'Geschlecht (für Textbausteine)', t: 'select', o: [['w', 'weiblich'], ['m', 'männlich']] },
+    { k: 'ort', l: 'Einrichtung › Bereich', t: 'select', o: [['', '– bitte wählen –'], ...orte] }, { k: 'zimmer', l: 'Zimmer / Hausnummer' },
+    { k: 'kuerzel', l: 'Kürzel (leer = automatisch, z. B. HEI-204-Mü)' },
+    { k: 'arztId', l: 'Verordnender Arzt', t: 'select', o: [['', '–'], ...live('aerzte').map(a => [a.id, a.name])] },
+    { k: 'kostentraeger', l: 'Kostenträger', t: 'select', o: KOSTEN.map(k => [k, k]), d: 'GKV' },
+    { k: 'minuten', l: 'Minuten pro Behandlung (für Zeitkette)', t: 'number', d: 20 },
+    { k: 'bloecke', l: 'Tourplätze (leer = automatisch nach Einrichtung)', t: 'checks', o: bl },
+    { k: 'plan', l: 'Standard-Behandlungsplan', t: 'checks', o: live('massnahmen').sort((a, b) => (a.pos ?? 0) - (b.pos ?? 0)).map(m => [m.id, m.kurz]) },
+    { k: 'sturz', l: 'Sturzgefährdung', t: 'select', o: [['niedrig', 'niedrig'], ['mittel', 'mittel'], ['hoch', 'hoch']], d: 'niedrig' },
+    { k: 'hilfsmittel', l: 'Hilfsmittel', ph: 'z. B. Rollator, Rollstuhl' },
+    { k: 'notiz', l: 'Notiz', t: 'textarea' },
+    { k: 'iso', l: '⚠ Derzeit isoliert / ansteckend – nicht behandeln', t: 'check' },
+    { k: 'aufnahme', l: 'Aufnahme-Check (Rahmenbedingungen Heim)', t: 'checks', o: AUFNAHME.map(a => [a, a]) },
+    { k: 'html', t: 'html', html: '<h3 style="margin-top:14px">Abrechnung</h3>' },
+    { k: 'anrede', l: 'Anrede (für Rechnung)', t: 'select', o: [['', '–'], ['Frau', 'Frau'], ['Herr', 'Herr']] },
+    { k: 'strasse', l: 'Straße + Nr.' }, { k: 'plzort', l: 'PLZ + Ort' },
+    { k: 'reEmpf', l: 'Abweichender Rechnungsempfänger (z. B. Betreuer, Angehörige) – Name / Straße / PLZ Ort je Zeile', t: 'textarea' },
+    { k: 'tarif', l: 'Preise', t: 'select', o: TARIFE }, { k: 'faktor', l: 'Faktor (nur bei „GKV × Faktor“, z. B. 1,3)', t: 'number' },
+    { k: 'zzBefreit', l: 'GKV: von der Zuzahlung befreit', t: 'check' },
+    { k: 'status', l: 'Status', t: 'select', o: [['aktiv', 'aktiv'], ['warteliste', 'Warteliste'], ['pausiert', 'pausiert'], ['archiv', 'archiviert']], d: 'aktiv' },
+  ];
+}
+function editPatient(p, preset) {
+  const obj = p ? { ...p, ort: `${p.einrichtungId}|${p.bereichId}` } : { status: 'aktiv', geschlecht: 'w', kostentraeger: 'GKV', minuten: 20, sturz: 'niedrig', plan: [], bloecke: [], ...(preset || {}), ort: preset ? `${preset.einrichtungId}|${preset.bereichId}` : '' };
+  openForm({ title: p ? 'Patient bearbeiten' : 'Neuer Patient', fields: patientFields(p), obj,
+    onSave: v => {
+      const [einrichtungId, bereichId] = (v.ort || '|').split('|'); delete v.ort;
+      const np = { ...(p || {}), ...v, einrichtungId, bereichId };
+      if (!np.kuerzel) np.kuerzel = autoKuerzel(np);
+      if (!np.bloecke.length && einrichtungId) { np.bloecke = defaultBloecke(einrichtungId, bereichId); if (np.bloecke.length) toast('Tourplätze automatisch gesetzt'); }
+      const saved = put('patienten', np);
+      if (!p) { S.modal = null; openView({ type: 'patient', id: saved.id }); return false; }
+    },
+    onDelete: p ? () => { if (confirm('Patient mit allen Rezepten, Besuchen und Berichten löschen?')) { for (const c of ['rezepte', 'besuche', 'unterbrechungen', 'berichte']) live(c).filter(x => x.patientId === p.id).forEach(x => del(c, x.id)); del('patienten', p.id); S.view = S.view?.prev || null; return true; } return false; } : null });
+}
+function editRezept(r, pid) {
+  const p = byId('patienten', pid || r.patientId);
+  const pr = !r && p ? prevRezept(p.id) : null;
+  const def = pr ? { heilmittel: pr.heilmittel, einheiten: pr.einheiten, freq: pr.freq, hausbesuch: pr.hausbesuch, hbLeistung: pr.hbLeistung || defaultHb(p), blanko: pr.blanko, arztId: pr.arztId, diagnose: pr.diagnose } : p && !r ? { hbLeistung: defaultHb(p), heilmittel: 'KG', einheiten: 12, freq: 2, hausbesuch: true, arztId: p.arztId || '' } : { heilmittel: 'KG', einheiten: 12, freq: 2, hausbesuch: true, arztId: p?.arztId || '' };
+  openForm({ title: r ? 'Rezept bearbeiten' : 'Neues Rezept', obj: r || { ...def, datum: today(), status: 'aktiv' },
+    fields: [
+      { k: 'datum', l: 'Ausstellungsdatum', t: 'date', req: 1 },
+      { k: 'heilmittel', l: 'Heilmittel', t: 'select', o: hmKurz(r?.heilmittel).map(h => [h, h]) },
+      { k: 'einheiten', l: 'Anzahl Einheiten', t: 'number' }, { k: 'freq', l: 'Frequenz (x pro Woche)', t: 'number' },
+      { k: 'hausbesuch', l: 'Hausbesuch', t: 'check' }, { k: 'blanko', l: 'Blankoverordnung (Diagnostik wird automatisch mit abgerechnet)', t: 'check' },
+      { k: 'bericht', l: 'Therapiebericht angefordert – wird mit abgerechnet (+ Übermittlungsgebühr)', t: 'check' }, { k: 'dringlich', l: 'Dringlicher Behandlungsbedarf (Beginn binnen 14 Tagen)', t: 'check' },
+      { k: 'arztId', l: 'Verordnender Arzt', t: 'select', o: [['', '–'], ...live('aerzte').map(a => [a.id, a.name])] },
+      { k: 'hbLeistung', l: 'Art des Hausbesuchs', t: 'select', o: live('leistungen').filter(l => l.typ === 'hb').map(l => [l.id, `${l.text} (${l.pos})`]) },
+      { k: 'diagnose', l: 'Diagnose(n) mit ICD – wie auf der Rechnung, z. B. (S06.5) Subduralhämatom; (G62.9) Neuropathie', t: 'textarea' },
+      { k: 'status', l: 'Status', t: 'select', o: [['aktiv', 'aktiv'], ['abgeschlossen', 'abgeschlossen']] },
+    ],
+    onSave: v => { put('rezepte', { ...(r || { patientId: p.id }), ...v }); },
+    onDelete: r ? () => { if (!confirm('Rezept löschen? Quittierte Besuche bleiben im Verlauf, verlieren aber die Zuordnung.')) return false; del('rezepte', r.id); return true; } : null });
+}
+function folgeRezept(pid) {
+  const p = byId('patienten', pid), pr = prevRezept(pid);
+  if (!pr) return editRezept(null, pid);
+  openForm({ title: 'Neues Rezept – nur Datum', saveLabel: 'Rezept anlegen', obj: { datum: today() }, fields: [
+      { k: 'datum', l: 'Ausstellungsdatum des neuen Rezepts', t: 'date', req: 1 },
+      { k: 'html', t: 'html', html: `<div class="mut" style="margin-bottom:10px">Übernommen vom letzten Rezept: <b>${esc(rzWunsch(pr))}</b>, ${pr.freq || '?'}x/Woche${pr.blanko ? ', Blanko' : ''}, ${esc(byId('aerzte', pr.arztId)?.name || 'kein Arzt')}. Abweichungen danach mit ✎ ändern.</div>` }],
+    onSave: v => {
+      if (!v.datum) return false;
+      const ri = rezeptInfo(pr);
+      if (ri.rest <= 0 && pr.status !== 'abgeschlossen') put('rezepte', { ...pr, status: 'abgeschlossen' });
+      put('rezepte', { patientId: pid, datum: v.datum, heilmittel: pr.heilmittel, einheiten: pr.einheiten, freq: pr.freq, hausbesuch: pr.hausbesuch, hbLeistung: pr.hbLeistung || defaultHb(p), blanko: pr.blanko, dringlich: false, arztId: pr.arztId, diagnose: pr.diagnose || '', status: 'aktiv' });
+      toast(`${p.kuerzel}: neues Rezept vom ${de(v.datum)} angelegt ✓`);
+    } });
+}
+function editVisit(v, pid) {
+  const p = byId('patienten', pid || v.patientId);
+  const rz = live('rezepte').filter(r => r.patientId === p.id).sort(byDate).reverse();
+  openForm({ title: v ? 'Eintrag bearbeiten' : 'Behandlung nachtragen', obj: v || { datum: today(), status: 'da', rezeptId: pickRezept(p, today())?.id || '', massnahmen: p.plan || [] },
+    fields: [
+      { k: 'datum', l: 'Datum', t: 'date', req: 1 },
+      { k: 'status', l: 'Status', t: 'select', o: Object.entries(STATUS).map(([k, l]) => [k, l]) },
+      { k: 'rezeptId', l: 'Rezept', t: 'select', o: [['', '–'], ...rz.map(r => [r.id, rzKurz(r)])] },
+      { k: 'massnahmen', l: 'Maßnahmen', t: 'checks', o: live('massnahmen').map(m => [m.id, m.kurz]) },
+      { k: 'notiz', l: 'Notiz', t: 'textarea' },
+    ],
+    onSave: val => {
+      const dup = live('besuche').find(x => x.patientId === p.id && x.datum === val.datum && x.id !== v?.id);
+      if (dup && !confirm(`Am ${de(val.datum)} gibt es schon einen Eintrag. Trotzdem speichern?`)) return false;
+      put('besuche', { ...(v || { patientId: p.id }), ...val });
+    },
+    onDelete: v ? () => { del('besuche', v.id); return true; } : null });
+}
+function editUb(u) {
+  openForm({ title: 'Unterbrechung', obj: u, fields: [
+      { k: 'typ', l: 'Art', t: 'select', o: [['kh', '🏥 Krankenhaus'], ['pause', '⏸️ Therapiepause']] },
+      { k: 'von', l: 'von', t: 'date', req: 1 }, { k: 'bis', l: 'bis (leer = noch offen)', t: 'date' }],
+    onSave: v => { put('unterbrechungen', { ...u, ...v, bis: v.bis || null }); },
+    onDelete: () => { del('unterbrechungen', u.id); return true; } });
+}
+
+/* ---------- Ansicht: Übersicht (Anwesenheit & Rezepte) ---------- */
+const MONATE = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+function ymAdd(ym, n) { const [y, m] = ym.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; }
+const ymLabel = ym => `${MONATE[Number(ym.slice(5)) - 1]} ${ym.slice(0, 4)}`;
+function ovRange() { const o = S.ov; return [ymAdd(o.month, -(o.months - 1)) + '-01', addDays(ymAdd(o.month, 1) + '-01', -1)]; }
+const ovPOk = p => !!p && (!S.ov.eid || p.einrichtungId === S.ov.eid);
+function ovVisits(a, z) { return live('besuche').filter(v => v.datum >= a && v.datum <= z && v.status && ovPOk(byId('patienten', v.patientId))); }
+function nrMap() { const m = new Map(); for (const r of live('rezepte')) rezDa(r).forEach((v, i) => m.set(v.id, i + 1)); return m; }
+function rzText(r) {
+  const p = byId('patienten', r.patientId) || {};
+  return `${p.name || p.kuerzel || '?'}${p.vorname ? ', ' + p.vorname : ''}${p.geb ? ` (geb. ${de(p.geb)})` : ''} – ${rzKurz(r)}\n` + rezDa(r).map((v, i) => `${i + 1}. ${de(v.datum)}`).join('   ');
+}
+function rzDatesHTML(r, a, z) {
+  return `<div class="dg">${rezDa(r).map((v, i) => `<span class="${a && (v.datum < a || v.datum > z) ? 'out' : ''}"><b>${i + 1}.</b> ${de(v.datum)}</span>`).join('') || '<span class="out">noch keine</span>'}</div>`;
+}
+function uebersichtHTML() {
+  S.ov ||= { month: today().slice(0, 7), months: 1, eid: '', mode: 'matrix', voll: false };
+  const o = S.ov, [a, z] = ovRange();
+  const head = `<div class="card"><div class="row"><button class="btn sm" data-a="ovmonth" data-n="-1">◀</button><b class="grow" style="text-align:center">${o.months > 1 ? ymLabel(ymAdd(o.month, -(o.months - 1))) + ' – ' : ''}${ymLabel(o.month)}</b><button class="btn sm" data-a="ovmonth" data-n="1">▶</button></div>
+    <div class="grid2" style="margin-top:10px"><label class="f">Zeitraum<select data-ch="ovset" data-k="months" style="display:block;width:100%;margin-top:4px;font-size:15px;padding:8px;border:1px solid var(--line);border-radius:10px"><option value="1"${o.months === 1 ? ' selected' : ''}>1 Monat</option><option value="2"${o.months === 2 ? ' selected' : ''}>2 Monate</option><option value="3"${o.months === 3 ? ' selected' : ''}>3 Monate</option></select></label>
+    <label class="f">Einrichtung<select data-ch="ovset" data-k="eid" style="display:block;width:100%;margin-top:4px;font-size:15px;padding:8px;border:1px solid var(--line);border-radius:10px"><option value="">alle</option>${live('einrichtungen').map(e => `<option value="${e.id}"${e.id === o.eid ? ' selected' : ''}>${esc(e.name)}</option>`).join('')}</select></label></div>
+    <div class="seg"><button class="${o.mode === 'matrix' ? 'on' : ''}" data-a="ovmode" data-k="matrix">📅 Anwesenheit</button><button class="${o.mode === 'rezept' ? 'on' : ''}" data-a="ovmode" data-k="rezept">🧾 Je Rezept</button></div></div>`;
+  return head + (o.mode === 'matrix' ? matrixHTML(a, z) : rezeptListHTML(a, z));
+}
+function matrixHTML(a, z) {
+  const vs = ovVisits(a, z);
+  if (!vs.length) return '<div class="card mut">Keine Einträge in diesem Zeitraum.</div>';
+  const dates = [...new Set(vs.map(v => v.datum))].sort(), nr = nrMap();
+  const rows = new Map();
+  for (const v of vs) { const k = v.patientId + '|' + (v.rezeptId || ''); if (!rows.has(k)) rows.set(k, { p: byId('patienten', v.patientId), r: byId('rezepte', v.rezeptId), m: new Map() }); rows.get(k).m.set(v.datum, v); }
+  const list = [...rows.values()].sort((x, y) => String(x.p.kuerzel).localeCompare(y.p.kuerzel) || ((x.r?.datum || '') < (y.r?.datum || '') ? -1 : 1));
+  let lastP = null, alt = false;
+  const body = list.map(({ p, r, m }) => {
+    if (p.id !== lastP) { alt = !alt; lastP = p.id; }
+    const ri = r ? rezeptInfo(r) : null;
+    const lab = `<b>${esc(p.kuerzel)}</b>${S.names && p.name ? `<br>${esc(pName(p))}` : ''}<br><span class="mut">${r ? `${esc(r.heilmittel)} ${r.einheiten}x · VO ${de(r.datum)} · <b>${ri.used}/${r.einheiten}</b>` : 'früher / ohne Rezept'}</span>`;
+    return `<tr class="${alt ? 'alt' : ''}"><td class="lab"${r ? ` data-a="rzdates" data-id="${r.id}" style="cursor:pointer"` : ''}>${lab}</td>${dates.map(d => { const v = m.get(d);
+      if (!v) return openUb(p.id, d) ? '<td class="c-kh">🏥</td>' : '<td></td>';
+      const [c, t] = v.status === 'da' ? ['c-da', nr.get(v.id) || '✓'] : v.status === 'abgesagt' ? ['c-ab', 'A'] : ['c-au', 'X'];
+      return `<td class="${c}" data-a="editvisit" data-id="${v.id}">${t}</td>`; }).join('')}</tr>`;
+  }).join('');
+  const foot = `<tr><td class="lab">Σ behandelt</td>${dates.map(d => `<td>${vs.filter(v => v.datum === d && v.status === 'da').length}</td>`).join('')}</tr>`;
+  return `<div class="mx"><table><thead><tr><th class="lab">Patient / Rezept</th>${dates.map(d => `<th>${TAGE[wd(d)]}<br>${d.slice(8)}.${d.slice(5, 7)}.</th>`).join('')}</tr></thead><tbody>${body}</tbody><tfoot>${foot}</tfoot></table></div>
+    <p class="mut">Zahl = wievielte Behandlung auf diesem Rezept · A = Absage · X = Ausfall · 🏥 = Krankenhaus. Feld antippen = Eintrag ändern (z. B. anderes Rezept zuordnen). Patientenname antippen = alle Termine dieses Rezepts.</p>`;
+}
+function ovRezepte(a, z) {
+  const ids = [...new Set(ovVisits(a, z).filter(v => v.status === 'da' && v.rezeptId).map(v => v.rezeptId))];
+  let rs = ids.map(id => byId('rezepte', id)).filter(Boolean);
+  if (S.ov.voll) rs = rs.filter(r => rezeptInfo(r).rest <= 0);
+  return rs.sort((x, y) => String(byId('patienten', x.patientId)?.kuerzel).localeCompare(byId('patienten', y.patientId)?.kuerzel) || (x.datum < y.datum ? -1 : 1));
+}
+function rezeptListHTML(a, z) {
+  const rs = ovRezepte(a, z);
+  return `<div class="card"><label class="cb"><input type="checkbox" data-ch="ovset" data-k="voll"${S.ov.voll ? ' checked' : ''}> Nur volle Rezepte (abrechnungsbereit)</label>
+    <div class="row" style="margin-top:6px"><button class="btn sm" data-a="ovprint">🖨 Nachweisliste drucken (${rs.length})</button><button class="btn sm" data-a="ovcopy">📋 Alles kopieren</button></div></div>
+  ${rs.map(r => { const p = byId('patienten', r.patientId) || {}, ri = rezeptInfo(r);
+    return `<div class="card"><div class="row"><div class="grow">${pLabel(p)} <span class="badge b-blue">${esc(p.kostentraeger || 'GKV')}</span><br><span class="mut">${esc(rzKurz(r))}</span></div>
+      ${ri.rest <= 0 ? '<span class="badge b-ok">vollständig ✓</span>' : `<span class="badge">${ri.used}/${r.einheiten}</span>`}${r.status === 'abgeschlossen' ? '<span class="badge">abgeschlossen</span>' : ''}</div>
+      ${rzDatesHTML(r, a, z)}
+      <div class="row" style="margin-top:8px"><button class="btn sm" data-a="rzcopy" data-id="${r.id}">📋 Kopieren</button><button class="btn sm" data-a="rzprint" data-id="${r.id}">🖨</button><button class="btn sm" data-a="editrz" data-id="${r.id}">✎</button>${r.status !== 'abgeschlossen' && ri.rest <= 0 ? `<button class="btn sm" data-a="rzdone" data-id="${r.id}">Abschließen</button>` : ''}</div></div>`; }).join('') || '<div class="card mut">Keine Rezepte mit Behandlungen in diesem Zeitraum.</div>'}
+  <p class="mut">Grau = Termin liegt außerhalb des gewählten Zeitraums (gehört aber zu diesem Rezept).</p>`;
+}
+function renderNachweis(rs, sub) {
+  const pages = [], L = 18, R = 192, pt = 10, lh = pt * PT * 1.5, cols = 6, colW = (R - L) / cols; let cur, y;
+  const st = DB.settings;
+  const head = () => { cur = newPage(200); pages.push(cur.c); const x = cur.x; setF(x, 13); x.fillText('Behandlungsnachweis', L, 20); setF(x, 9.5); x.fillText(`${st.praxis ? st.praxis + ' – ' : ''}${st.name || ''} · ${sub} · Stand ${de(today(), 1)}`, L, 26.5); y = 38; };
+  head();
+  for (const r of rs) {
+    const p = byId('patienten', r.patientId) || {}, da = rezDa(r), nrows = Math.max(1, Math.ceil(da.length / cols));
+    if (y + 12 + nrows * lh > 287) head();
+    const x = cur.x;
+    setF(x, pt, { b: 1 }); x.fillText(`${p.name || p.kuerzel || '?'}${p.vorname ? ', ' + p.vorname : ''}${p.geb ? '  (geb. ' + de(p.geb) + ')' : ''}`, L, y);
+    setF(x, 9); x.textAlign = 'right'; x.fillText(`${p.kostentraeger || 'GKV'} · ${p.kuerzel || ''}`, R, y); x.textAlign = 'left'; y += 5;
+    x.fillText(`${rzKurz(r)} · ${da.length}/${r.einheiten} Behandlungen${byId('aerzte', r.arztId) ? ' · ' + byId('aerzte', r.arztId).name : ''}`, L, y); y += 6;
+    setF(x, pt); da.forEach((v, i) => x.fillText(`${i + 1}. ${de(v.datum)}`, L + (i % cols) * colW, y + Math.floor(i / cols) * lh));
+    y += nrows * lh; x.lineWidth = 0.15; x.beginPath(); x.moveTo(L, y - 2); x.lineTo(R, y - 2); x.stroke(); x.lineWidth = 0.25; y += 5;
+  }
+  return pages;
+}
+
+/* ---------- Rechnungen ---------- */
+function rechnungPositionen(r, p) {
+  const da = rezDa(r), lines = [];
+  const grp = (lid, text) => { const m = new Map(); for (const v of da) { const pr = preisAm(lid, p, v.datum); m.set(pr, (m.get(pr) || 0) + 1); } for (const [preis, anzahl] of m) lines.push({ anzahl, text, preis }); };
+  const hpV = tarifOf(p) === 'hp' && p.vertrag ? p.vertrag : null; // HP: Leistungen laut Vertrag
+  const hm = (hpV && byId('leistungen', hpV.haupt)) || leistungByKurz(r.heilmittel);
+  if (hm) grp(hm.id, hm.text); else lines.push({ anzahl: da.length, text: r.heilmittel, preis: 0 });
+  const hbId = hpV ? hpV.hb : r.hausbesuch ? (r.hbLeistung || defaultHb(p)) : '';
+  if (hbId) { const hb = byId('leistungen', hbId); if (hb) grp(hb.id, hb.text); }
+  for (const e of rezeptExtras(r)) { const l = byId('leistungen', e.lid); lines.push({ anzahl: 1, text: l.text, preis: preisAm(e.lid, p, e.datum) }); }
+  return lines;
+}
+const reSumme = rc => r2((rc.pos || []).reduce((s, x) => s + (Number(x.anzahl) || 0) * (Number(x.preis) || 0), 0));
+function newRechnung(rid) {
+  const r = byId('rezepte', rid), p = byId('patienten', r.patientId), a = byId('aerzte', r.arztId), da = rezDa(r);
+  const wer = `${p.anrede ? p.anrede + ' ' : ''}${p.vorname || ''} ${p.name || ''}`.trim();
+  return { rezeptId: rid, patientId: p.id, nr: '', datum: today(), status: 'offen',
+    empf: p.reEmpf || [wer, p.strasse || '', p.plzort || ''].filter(Boolean).join('\n'),
+    anrede: p.anrede === 'Herr' ? `Sehr geehrter Herr ${p.name},` : p.anrede === 'Frau' ? `Sehr geehrte Frau ${p.name},` : 'Sehr geehrte Damen und Herren,',
+    einleitung: `Behandlungen auf Grund der Verordnung von ${arztKurz(a) || '…'}${r.diagnose ? ` mit der Diagnose: ${r.diagnose.replace(/\s*\n\s*/g, '; ')}` : ''} vom ${de(r.datum)} für ${wer} an folgenden Terminen:`,
+    termine: da.map(v => de(v.datum)).join(';  '), pos: rechnungPositionen(r, p) };
+}
+function layoutRechnung(x, rc, pt) {
+  const m = x || scratch(), st = DB.settings, L = 22, R = 190, lh = pt * PT * 1.45; let y = 18;
+  const T = (t, X, Y, o = {}) => { if (!x) return; setF(x, o.pt || pt, o); x.textAlign = o.al || 'left'; x.fillText(t, X, Y); x.textAlign = 'left'; };
+  const para = (t, o = {}) => { const ls = wrapRich(m, [{ t, b: o.b }], R - L, pt); if (x) drawLines(x, ls, L, y, pt, lh); y += ls.length * lh; };
+  T(st.briefkopf || st.name || '', L, y, { pt: 12.5, b: 1 });
+  if (x) { setF(x, 11); try { x.letterSpacing = '0.9px'; } catch {} x.fillText(`${st.strasse || ''}  ${st.plzort || ''}`.toUpperCase(), L, y + 6); try { x.letterSpacing = '0px'; } catch {} }
+  T(`${st.name || ''} · ${st.strasse || ''} · ${st.plzort || ''}`, L, 46, { pt: 7.5 });
+  if (x) { x.lineWidth = 0.15; x.beginPath(); x.moveTo(L, 47.2); x.lineTo(L + 85, 47.2); x.stroke(); x.lineWidth = 0.25; }
+  String(rc.empf || '').split('\n').slice(0, 5).forEach((t, i) => T(t, L, 53 + i * 5.2, { pt: 11 }));
+  y = 90; T(`Rechnung Nr. ${rc.nr || '(wird beim Speichern vergeben)'}`, L, y, { b: 1 }); T(de(rc.datum, 1), R, y, { al: 'right' });
+  y += lh * 2.2; para(rc.anrede); y += lh * 0.6; para('ich erlaube mir folgende Leistungen zu berechnen:'); y += lh * 0.9;
+  para(rc.einleitung); y += lh * 0.5; para(rc.termine); y += lh * 1.4;
+  const cA = L, cT = L + 20, cE = 150, cG = R;
+  T('Anzahl', cA, y, { b: 1 }); T('Art der Behandlung', cT, y, { b: 1 }); T('Einzelpreis €', cE, y, { b: 1, al: 'right' }); T('Gesamtpreis €', cG, y, { b: 1, al: 'right' });
+  y += 2; if (x) { x.beginPath(); x.moveTo(L, y); x.lineTo(R, y); x.stroke(); } y += lh * 1.2;
+  for (const ps of rc.pos || []) {
+    const ls = wrapRich(m, [{ t: ps.text }], cE - cT - 22, pt);
+    T(String(ps.anzahl), cA + 6, y, { al: 'right' }); if (x) drawLines(x, ls, cT, y, pt, lh);
+    T(eur(ps.preis), cE, y, { al: 'right' }); T(eur((Number(ps.anzahl) || 0) * (Number(ps.preis) || 0)), cG, y, { al: 'right' });
+    y += Math.max(1, ls.length) * lh + lh * 0.5;
+  }
+  if (x) { x.beginPath(); x.moveTo(L, y - lh * 0.6); x.lineTo(R, y - lh * 0.6); x.stroke(); }
+  y += lh * 0.4; T('Rechnungsbetrag €', L, y, { b: 1 }); T(eur(reSumme(rc)), cG, y, { b: 1, al: 'right' });
+  y += lh * 2; if (st.steuerhinweis) { para(st.steuerhinweis); y += lh; }
+  para(`Bitte überweisen Sie den Rechnungsbetrag innerhalb der nächsten ${st.zahlungsziel || 2} Wochen${st.bank ? ` auf das Konto bei der ${st.bank}` : ''}${st.iban ? `, IBAN: ${st.iban}` : ''}${st.bic ? `, BIC: ${st.bic}` : ''}.`);
+  const fy = Math.max(y + 12, 268);
+  if (x) {
+    x.lineWidth = 0.15; x.beginPath(); x.moveTo(L, fy - 4); x.lineTo(R, fy - 4); x.stroke(); x.lineWidth = 0.25;
+    const col = (lines, X) => lines.filter(Boolean).forEach((t, i) => T(t, X, fy + i * 3.9, { pt: 8.5 }));
+    col([st.name, st.strasse, st.plzort], L); col(['Kontakt:', st.tel ? `Telefon: ${st.tel}` : '', st.mail ? `E-Mail: ${st.mail}` : ''], L + 58);
+    col([st.steuernr ? `Steuernummer ${st.steuernr}` : '', st.iban ? `IBAN: ${st.iban}` : '', st.bic ? `BIC: ${st.bic}` : '', st.bank], L + 116);
+  }
+  return fy + 16;
+}
+function renderRechnung(rc, dpi) {
+  for (const pt of [11, 10.5, 10, 9.5, 9, 8.5]) if (layoutRechnung(null, rc, pt) <= 292 || pt === 8.5) { const { c, x } = newPage(dpi); layoutRechnung(x, rc, pt); return c; }
+}
+function saveRechnung() {
+  const d = S.rdraft;
+  if (!d.nr) { const n = Number(DB.settings.reNext) || 1; d.nr = `R-${String(n).padStart(6, '0')}`; setSettings({ reNext: n + 1 }); }
+  d.summe = reSumme(d);
+  const saved = put('rechnungen', JSON.parse(JSON.stringify(d))); d.id = saved.id;
+  const r = byId('rezepte', d.rezeptId); if (r && r.rechnungId !== saved.id) put('rezepte', { ...r, rechnungId: saved.id });
+  return saved;
+}
+function rechnungHTML() {
+  const d = S.rdraft, p = byId('patienten', d.patientId) || {}, sum = reSumme(d);
+  const inp = (k, type = 'text') => `<input type="${type}" value="${esc(d[k])}" data-in="rset" data-k="${k}" style="display:block;width:100%;margin-top:4px;font-size:16px;padding:10px;border:1px solid var(--line);border-radius:10px">`;
+  const ta = (k, h = 80) => `<textarea data-in="rset" data-k="${k}" style="display:block;width:100%;margin-top:4px;font-size:15px;padding:10px;border:1px solid var(--line);border-radius:10px;min-height:${h}px;font-family:inherit">${esc(d[k])}</textarea>`;
+  const ci = (i, k, w, type = 'text') => `<input type="${type}" ${type === 'number' ? 'step="0.01"' : ''} value="${esc(d.pos[i][k])}" data-in="rpos" data-i="${i}" data-k="${k}" style="width:${w};font-size:15px;padding:8px;border:1px solid var(--line);border-radius:8px">`;
+  return `<div class="row" style="margin-bottom:10px">${backBtn()}<h2 class="grow" style="margin:0">Rechnung ${esc(d.nr || '(neu)')}</h2>${d.status === 'bezahlt' ? '<span class="badge b-ok">bezahlt</span>' : '<span class="badge b-warn">offen</span>'}</div>
+  <div class="card"><b>${pLabel(p)}</b> <span class="mut">· ${esc(p.kostentraeger || '')} · Preise: ${esc(TARIFE.find(t => t[0] === tarifOf(p))?.[1] || '')}</span>
+    <div class="grid2" style="margin-top:10px"><label class="f">Rechnungsdatum${inp('datum', 'date')}</label><label class="f">Rechnungsnummer${inp('nr')}</label></div>
+    <label class="f">Empfänger (Zeilen)${ta('empf', 70)}</label><label class="f">Anrede${inp('anrede')}</label>
+    <label class="f">Behandlungstext${ta('einleitung', 90)}</label><label class="f">Termine (aus der Quittierung)${ta('termine', 60)}</label>
+    <button class="btn sm" data-a="rereload">↻ Termine & Positionen neu aus Quittierung</button></div>
+  <div class="card"><h3>Positionen</h3>${d.pos.map((ps, i) => `<div class="row" style="margin-bottom:6px">${ci(i, 'anzahl', '58px', 'number')}${ci(i, 'text', 'calc(100% - 230px)')}${ci(i, 'preis', '86px', 'number')}<button class="btn sm danger" data-a="rpdel" data-i="${i}">✕</button></div>`).join('')}
+    <div class="row"><button class="btn sm" data-a="rpadd">+ Position</button><span class="grow"></span><b>Summe: <span id="resum">${eur(sum)}</span> €</b></div></div>
+  <div class="actions"><button class="btn pri grow" data-a="resave">💾 Speichern</button><button class="btn" data-a="repdf">📄 PDF</button><button class="btn" data-a="reprint" data-n="1">🖨 1x</button><button class="btn" data-a="reprint" data-n="2">2x</button><button class="btn" data-a="reprint" data-n="3">3x</button>
+    <button class="btn${d.status === 'bezahlt' ? '' : ' pri'}" data-a="repaid">${d.status === 'bezahlt' ? '↺ offen' : '✓ bezahlt'}</button>${d.id ? '<button class="btn danger" data-a="redel">Löschen</button>' : ''}</div>`;
+}
+function editVertrag(p) {
+  const ls = live('leistungen').filter(l => l.typ !== 'sonst' || true);
+  const obj = {}; for (const l of ls) obj['p_' + l.id] = p.preise?.[l.id] ?? '';
+  openForm({ title: `${p.kuerzel}: vereinbarte Preise`, obj, fields: [
+    { k: 'html', t: 'html', html: `<div class="mut" style="margin-bottom:10px">Grundlage: <b>${esc(TARIFE.find(t => t[0] === tarifOf(p))?.[1])}</b> (änderbar unter ✎ Bearbeiten › Preise). Hier nur eintragen, was mit diesem Patienten <b>abweichend</b> vereinbart ist – leer = Standardpreis (grau).</div>` },
+    ...ls.map(l => ({ k: 'p_' + l.id, l: `${l.text}`, t: 'number', ph: eur(tarifPreis(l, p, today())) + ' €' }))],
+    onSave: v => { const preise = {}; for (const l of ls) { const x = v['p_' + l.id]; if (x !== null && x !== '' && !isNaN(x)) preise[l.id] = x; } put('patienten', { ...p, preise }); toast('Preise gespeichert'); } });
+}
+
+/* ---------- GKV-Monatsabschluss ---------- */
+function monatHTML() {
+  const ym = S.mon || today().slice(0, 7), m = monatsAbschluss(ym), st = DB.settings, off = abgabeOffen();
+  const L = (a, b, cls = '') => `<tr><td class="${cls}">${a}</td><td style="text-align:right" class="${cls}">${b}</td></tr>`;
+  return `<div class="row" style="margin-bottom:10px">${backBtn()}<h2 class="grow" style="margin:0">GKV-Monatsabschluss</h2></div>
+  <div class="card"><div class="row"><button class="btn sm" data-a="monm" data-n="-1">◀</button><b class="grow" style="text-align:center">${ymLabel(ym)}</b><button class="btn sm" data-a="monm" data-n="1">▶</button></div>
+    <table class="vl" style="margin-top:10px">
+    ${L(`Abgegebene Rezepte`, `${m.rows.length} (${m.einheiten} Behandlungen)`)}
+    ${L('<b>Gesamtumsatz (100 %)</b>', `<b>${eur(m.G)} €</b>`)}
+    ${L('davon Zuzahlungen – stellt die Praxis in Rechnung', `${eur(m.Z)} €`, 'mut')}
+    ${L('davon Kassenanteil → Optica', `${eur(m.K)} €`, 'mut')}
+    ${L(`abzgl. Optica-Gebühr ${eur(st.opticaProz)} % vom Kassenanteil`, `− ${eur(m.optica)} €`)}
+    ${L('Netto bei der Praxis (Kasse nach Optica + Zuzahlungen)', `${eur(m.netto)} €`)}
+    ${L(`<b>Dein Anteil ${eur(st.provision)} %</b>`, `<b style="color:var(--pri)">${eur(m.anteil)} €</b>`)}
+    ${L(`Praxis ${eur(100 - st.provision)} %`, `${eur(m.praxis)} €`, 'mut')}
+    ${L('💰 Auszahlung voraussichtlich', `<b>Ende ${ymLabel(ymAdd(ym, Number(st.auszahlungMonate) || 2))}</b>`)}</table>
+    <div class="row" style="margin-top:10px"><button class="btn pri" data-a="monprint">🖨 Übergabeliste</button><button class="btn" data-a="monpdf">📄 PDF</button><button class="btn sm" data-a="preiseset">⚙ % ändern</button></div></div>
+  ${off.length ? `<div class="card"><div class="row"><h3 class="grow" style="margin:0">Fertig, noch nicht abgegeben · ${off.length}</h3><button class="btn sm pri" data-a="alleab">📤 Alle heute abgeben</button></div>
+    ${off.map(r => { const p = byId('patienten', r.patientId), a = rezeptAbrechnung(r); return `<div class="li"><div class="grow">${pLabel(p)}<br><span class="mut">${esc(rzKurz(r))} · ${a.n}x · ${eur(a.gesamt)} €</span></div><button class="btn sm" data-a="rzabgabe" data-id="${r.id}">📤</button></div>`; }).join('')}</div>` : ''}
+  <div class="card"><h3>Rezepte ${ymLabel(ym)}</h3>${m.rows.map(({ r, p, a }) => `<div class="li"><div class="grow">${pLabel(p)}<br><span class="mut">VO ${de(r.datum)} · ${esc(r.heilmittel)} ${a.n}x${a.hbText ? ' + ' + esc(a.hbText) : ''}${a.exText ? ' + ' + esc(a.exText) : ''} · abgegeben ${de(r.abgegebenAm)}</span></div>
+    <div style="text-align:right;font-size:14px"><b>${eur(a.gesamt)} €</b><br><span class="mut">ZZ ${a.befreit ? 'befreit' : eur(a.zz)}</span></div><button class="btn sm" data-a="rzabgabe" data-id="${r.id}" title="Abgabe rückgängig">↩</button></div>`).join('') || '<div class="mut">In diesem Monat noch nichts abgegeben.</div>'}</div>
+  <p class="mut">Preise je Behandlungstag (ab ${de(st.steigAb, 1)} mit +${eur(st.steigProz)} %), Zuzahlung je Einheit gerundet + ${eur(st.zzFixAlt)} € bzw. ${eur(st.zzFixNeu)} € je VO. Bitte mit der ersten echten Praxisabrechnung gegenprüfen.</p>`;
+}
+function renderMonat(ym) {
+  const m = monatsAbschluss(ym), st = DB.settings, pages = [], L = 14, R = 196, pt = 9, lh = 5.2; let cur, y;
+  const X = { nr: L, pat: L + 8, geb: L + 62, vo: L + 80, hm: L + 98, anz: L + 128, ges: L + 150, zz: L + 167, ka: R };
+  const head = () => { cur = newPage(200); pages.push(cur.c); const x = cur.x;
+    setF(x, 13, { b: 1 }); x.fillText(`Übergabeliste GKV – ${ymLabel(ym)}`, L, 18); setF(x, 9.5); x.fillText(`${st.name || ''} · ${m.rows.length} Rezepte · ${m.einheiten} Behandlungen · erstellt ${de(today(), 1)}`, L, 24);
+    y = 34; setF(x, pt, { b: 1 }); const H = (t, k, al) => { x.textAlign = al || 'left'; x.fillText(t, X[k], y); x.textAlign = 'left'; };
+    H('Nr', 'nr'); H('Patient', 'pat'); H('geb.', 'geb'); H('VO vom', 'vo'); H('Heilmittel', 'hm'); H('Anz.', 'anz', 'right'); H('Gesamt €', 'ges', 'right'); H('ZZ €', 'zz', 'right'); H('Kasse €', 'ka', 'right');
+    y += 1.8; x.beginPath(); x.moveTo(L, y); x.lineTo(R, y); x.stroke(); y += 4.5; };
+  head();
+  m.rows.forEach(({ r, p, a }, i) => {
+    if (y > 270) head(); const x = cur.x; setF(x, pt);
+    const C = (t, k, al) => { x.textAlign = al || 'left'; x.fillText(t, X[k], y); x.textAlign = 'left'; };
+    C(String(i + 1), 'nr'); C(`${p.name || p.kuerzel || ''}${p.vorname ? ', ' + p.vorname : ''}`.slice(0, 32), 'pat'); C(de(p.geb), 'geb'); C(de(r.datum), 'vo');
+    C(`${r.heilmittel}${a.hbText ? ' + HB' : ''}${r.blanko ? ' + PD' : ''}${r.bericht ? ' + Ber.' : ''}`, 'hm'); C(String(a.n), 'anz', 'right'); C(eur(a.gesamt), 'ges', 'right'); C(a.befreit ? 'befr.' : eur(a.zz), 'zz', 'right'); C(eur(a.kasse), 'ka', 'right');
+    y += lh;
+  });
+  if (y > 230) head();
+  const x = cur.x; x.beginPath(); x.moveTo(L, y - 3); x.lineTo(R, y - 3); x.stroke(); setF(x, pt, { b: 1 });
+  x.fillText('Summe', X.pat, y + 1); x.textAlign = 'right'; x.fillText(String(m.einheiten), X.anz, y + 1); x.fillText(eur(m.G), X.ges, y + 1); x.fillText(eur(m.Z), X.zz, y + 1); x.fillText(eur(m.K), X.ka, y + 1); x.textAlign = 'left';
+  y += 14;
+  const S2 = (a, b, bold) => { setF(x, 10.5, { b: bold }); x.fillText(a, L + 60, y); x.textAlign = 'right'; x.fillText(b, R, y); x.textAlign = 'left'; y += 6.2; };
+  S2('Gesamtumsatz (100 %)', `${eur(m.G)} €`, 1); S2('davon Zuzahlungen (Rechnung durch Praxis)', `${eur(m.Z)} €`); S2('davon Kassenanteil (→ Optica)', `${eur(m.K)} €`);
+  S2(`abzgl. Optica ${eur(st.opticaProz)} % vom Kassenanteil`, `− ${eur(m.optica)} €`); S2('Netto Praxis', `${eur(m.netto)} €`, 1);
+  S2(`Anteil ${st.name} ${eur(st.provision)} %`, `${eur(m.anteil)} €`, 1); S2(`Anteil Praxis ${eur(100 - st.provision)} %`, `${eur(m.praxis)} €`);
+  y += 3; S2('Auszahlung voraussichtlich', `Ende ${ymLabel(ymAdd(ym, Number(st.auszahlungMonate) || 2))}`);
+  return pages;
+}
+
+/* ---------- Behandlungsverträge & Quittungsliste ---------- */
+const VERTRAG_ARTEN = [['beihilfe', 'Privat – Beihilfe-Höchstsätze'], ...['1.3', '1.4', '1.5', '1.6', '1.7', '1.8'].map(f => [f, `Privat – ${f.replace('.', ',')}-facher GKV-Satz`]), ['hp', 'Heilpraktiker (Direktzugang, frei vereinbart)']];
+const vertragArtText = a => VERTRAG_ARTEN.find(x => x[0] === a)?.[1] || a;
+function vertragPos(p) {
+  const v = p.vertrag; const out = [];
+  for (const lid of [v.haupt, v.hb].filter(Boolean)) { const l = byId('leistungen', lid); if (l) out.push({ text: l.text, preis: preisAm(lid, p, v.datum) }); }
+  return out;
+}
+function vertragDoc(p) {
+  const v = p.vertrag, st = DB.settings, ctx = tokCtx(p, null), F = t => fill(t, ctx), hp = v.art === 'hp';
+  const pos = vertragPos(p), sum = r2(pos.reduce((s, x) => s + x.preis, 0));
+  const fx = String(v.art).replace('.', ',');
+  const wer = `${p.vorname || ''} ${p.name || ''}`.trim() + (p.strasse || p.plzort ? `, ${[p.strasse, p.plzort].filter(Boolean).join(', ')}` : '');
+  const vertr = v.vertreter ? ` (vertreten durch ${v.vertreter})` : ' (ggf. vertreten durch die bevollmächtigte Angehörige / gesetzliche Betreuung)';
+  const pars = [];
+  pars.push([`Zwischen dem Behandler: ${st.name}, ${hp ? st.hpTitel : (st.titel || 'Physiotherapeut')}, ${st.strasse}, ${st.plzort}`]);
+  pars.push([F(`und {dem Patienten}: `) + wer + vertr]);
+  if (hp) {
+    pars.push(['§ 1 Gegenstand der Behandlung', F(`{Der Patient} nimmt physiotherapeutische Leistungen im Direktzugang in Anspruch. Die Behandlung erfolgt durch den Behandler in seiner Eigenschaft als ${st.hpTitel}. Die aktuelle medizinische Indikation lautet: ${v.indikation || '…'}.`)]);
+    pars.push(['§ 2 Honorar und Rechnungsstellung', 'Das Honorar wird unabhängig von den Erstattungssätzen privater Krankenversicherungen, der Beihilfe oder gesetzlicher Kassen (GKV) zwischen den Vertragsparteien frei vereinbart. Die Abrechnung erfolgt auf Basis der folgenden Sätze pro Behandlungstermin:']);
+  } else {
+    pars.push(['§ 1 Gegenstand der Behandlung', F(`{Der Patient} erhält physiotherapeutische Leistungen auf Grundlage einer ärztlichen Verordnung${v.indikation ? ` (Indikation: ${v.indikation})` : ''}${v.hb ? ' als Hausbesuch' : ''}.`)]);
+    pars.push(['§ 2 Honorar und Rechnungsstellung', v.art === 'beihilfe'
+      ? 'Die Vergütung erfolgt in Höhe der beihilfefähigen Höchstbeträge nach Anlage 9 der Bundesbeihilfeverordnung (BBhV) in der jeweils gültigen Fassung. Derzeit ergeben sich folgende Sätze pro Behandlungstermin:'
+      : `Die Vergütung erfolgt in Höhe des ${fx}-fachen der jeweils gültigen Vergütungssätze der gesetzlichen Krankenkassen (GKV) für Physiotherapie. Ändern sich die GKV-Vergütungssätze, gelten ab diesem Zeitpunkt die entsprechend angepassten Beträge. Derzeit ergeben sich folgende Sätze pro Behandlungstermin:`]);
+  }
+  const nach = `Die Rechnungsstellung erfolgt in der Regel nach Abschluss eines Behandlungszyklus (z. B. nach ${v.zyklus || 10} Einheiten${hp ? '' : ' bzw. nach Abschluss der Verordnung'}). Der Rechnungsbetrag ist innerhalb von ${(Number(st.zahlungsziel) || 2) * 7} Tagen nach Rechnungsdatum ohne Abzug fällig. Die Leistungen sind gemäß § 4 Nr. 14 UStG von der Umsatzsteuer befreit.`;
+  const p3 = hp
+    ? F('Der Behandler weist ausdrücklich darauf hin, dass die vertraglich vereinbarten Honorarsätze möglicherweise nicht oder nicht in voller Höhe von privaten Krankenversicherungen oder der Beihilfestelle erstattet werden. {Der Patient} bzw. die gesetzliche Vertretung verpflichtet sich, das vereinbarte Honorar in voller Höhe an den Behandler zu entrichten, unabhängig von einer eventuellen (Teil-)Erstattung durch Dritte. Gesetzliche Krankenkassen übernehmen die Kosten für Heilpraktikerleistungen grundsätzlich nicht.')
+    : F(`Der Behandler weist ausdrücklich darauf hin, dass private Krankenversicherungen und Beihilfestellen die vereinbarten Sätze je nach Tarif bzw. Bemessungssatz möglicherweise nicht oder nicht in voller Höhe erstatten${v.art === 'beihilfe' ? '' : ' – insbesondere soweit sie die beihilfefähigen Höchstbeträge übersteigen'}. {Der Patient} bzw. die gesetzliche Vertretung verpflichtet sich, das vereinbarte Honorar in voller Höhe an den Behandler zu entrichten, unabhängig von einer eventuellen (Teil-)Erstattung durch Dritte.`);
+  return { titel: hp ? 'Honorar- und Behandlungsvertrag' : 'Behandlungs- und Honorarvereinbarung', unter: hp ? '(Heilpraktiker für Physiotherapie)' : '(Privatbehandlung auf ärztliche Verordnung)', pars, pos, sum, nach, p3, ort: st.ort || '', datum: de(v.datum, 1), sign: `Unterschrift ${st.name}${hp ? ' (Sekt. Heilpraktiker)' : ''}`, patSign: `Unterschrift ${p.geschlecht === 'w' ? 'Patientin' : 'Patient'} / Gesetzliche Vertretung` };
+}
+function docHead(x, st, L) {
+  setF(x, 12.5, { b: 1 }); x.textAlign = 'center'; x.fillText(st.briefkopf || st.name || '', 105, 18);
+  setF(x, 11); try { x.letterSpacing = '0.9px'; } catch {} x.fillText(`${st.strasse || ''}  ${st.plzort || ''}`.toUpperCase(), 105, 24); try { x.letterSpacing = '0px'; } catch {} x.textAlign = 'left';
+}
+function renderVertrag(p, dpi) {
+  const d = vertragDoc(p), st = DB.settings;
+  const lay = (x, pt) => {
+    const m = x || scratch(), L = 22, R = 188, lh = pt * PT * 1.45; let y = 44;
+    if (x) { docHead(x, st, L); setF(x, 14, { b: 1 }); x.textAlign = 'center'; x.fillText(d.titel, 105, y); setF(x, 11); x.fillText(d.unter, 105, y + 6); x.textAlign = 'left'; }
+    y += 20;
+    const para = (t, b, ind = 0) => { const ls = wrapRich(m, [{ t, b }], R - L - ind, pt); if (x) drawLines(x, ls, L + ind, y, pt, lh); y += ls.length * lh; };
+    for (const [a, b] of d.pars) { if (b) { para(a, 1); para(b); } else para(a); y += lh * 0.7;
+      if (a.startsWith('§ 2')) { for (const ps of d.pos) { if (x) { setF(x, pt); x.fillText('•', L + 3, y); x.textAlign = 'right'; x.fillText(`${eur(ps.preis)} €`, R, y); x.textAlign = 'left'; } para(ps.text, 0, 8); }
+        if (d.pos.length > 1) { if (x) { setF(x, pt, { b: 1 }); x.fillText('Gesamtbetrag pro Termin', L + 8, y); x.textAlign = 'right'; x.fillText(`${eur(d.sum)} €`, R, y); x.textAlign = 'left'; } y += lh; }
+        y += lh * 0.4; para(d.nach); y += lh * 0.7; para('§ 3 Erstattung durch Kostenträger', 1); para(d.p3); y += lh * 0.7; } }
+    y = Math.max(y + 10, 236);
+    if (x) { setF(x, pt); x.fillText(`Ort, Datum: ${d.ort}, ${d.datum}`, L, y);
+      for (const [i, t] of [[0, d.patSign], [1, d.sign]]) { const yy = y + 22 + i * 22; x.beginPath(); x.moveTo(L, yy); x.lineTo(L + 95, yy); x.stroke(); setF(x, 9); x.fillText(t, L, yy + 4.5); } }
+    return y + 50;
+  };
+  for (const pt of [11, 10.5, 10, 9.5, 9]) if (lay(null, pt) <= 292 || pt === 9) { const { c, x } = newPage(dpi); lay(x, pt); return c; }
+}
+function renderQuittung(r, dpi) {
+  const p = byId('patienten', r.patientId) || {}, st = DB.settings, da = rezDa(r), hp = tarifOf(p) === 'hp' || p.kostentraeger === 'HP';
+  const n = Math.max(Number(r.einheiten) || 10, da.length), hm = (hp && p.vertrag?.haupt && byId('leistungen', p.vertrag.haupt)) || leistungByKurz(r.heilmittel);
+  const { c, x } = newPage(dpi), L = 20, R = 190, pt = 10.5; docHead(x, st, L);
+  setF(x, 14, { b: 1 }); x.fillText('Behandlungsnachweis & Quittungsliste', L, 40); setF(x, 11); x.fillText(hp ? '(Heilpraktikerleistung / Privatbehandlung)' : '(Privatbehandlung)', L, 46);
+  let y = 56; const row = (a, b) => { setF(x, pt, { b: 1 }); x.fillText(a, L, y); setF(x, pt); drawLines(x, wrapRich(x, [{ t: b }], R - L - 42, pt), L + 42, y, pt, pt * PT * 1.4); y += 6.4; };
+  row('Patient/in:', `${p.vorname || ''} ${p.name || ''}`.trim() || p.kuerzel || ''); row('Geburtsdatum:', de(p.geb, 1));
+  row('Behandler:', `${st.name} (${hp ? st.hpTitel : st.titel || 'Physiotherapeut'})`);
+  row('Leistung:', `${hm?.text || r.heilmittel}${r.hausbesuch ? ' inkl. Hausbesuch' : ''}`);
+  row('Diagnose / Indikation:', (r.diagnose || p.vertrag?.indikation || '').replace(/\s*\n\s*/g, '; '));
+  if (!hp && r.datum) row('Verordnung vom:', de(r.datum, 1));
+  y += 3; const cols = [L, L + 14, L + 44, L + 112, R], rh = Math.min(11, Math.max(7, (262 - y - 8) / n));
+  setF(x, pt, { b: 1 }); ['Nr.', 'Datum', 'Durchgeführte Maßnahme', 'Unterschrift Patient/-Vertreter'].forEach((t, i) => x.fillText(t, cols[i] + 1.5, y + 5.2));
+  x.strokeRect(L, y, R - L, 8); y += 8;
+  for (let i = 0; i < n; i++) {
+    x.strokeRect(L, y, R - L, rh); for (const cx of cols.slice(1, 4)) { x.beginPath(); x.moveTo(cx, y); x.lineTo(cx, y + rh); x.stroke(); }
+    setF(x, pt); x.fillText(String(i + 1), L + 1.5, y + rh / 2 + 1.5);
+    const v = da[i]; if (v) { x.fillText(de(v.datum, 1), cols[1] + 1.5, y + rh / 2 + 1.5); const mt = (v.massnahmen || []).map(id => byId('massnahmen', id)?.kurz).filter(Boolean).join(', ') || hm?.kurz || r.heilmittel; setF(x, 8.5); drawLines(x, wrapRich(x, [{ t: mt }], cols[3] - cols[2] - 3, 8.5).slice(0, 2), cols[2] + 1.5, y + 4, 8.5, 3.4); }
+    y += rh;
+  }
+  y += 7; setF(x, pt); drawLines(x, wrapRich(x, [{ t: `Die ordnungsgemäße Durchführung der oben quittierten ${n} Behandlungseinheiten wird hiermit bestätigt. Nach Abschluss dieses Zyklus erfolgt die Rechnungslegung.` }], R - L, pt), L, y, pt, pt * PT * 1.4);
+  y = Math.max(y + 22, 275); x.beginPath(); x.moveTo(L, y); x.lineTo(L + 60, y); x.moveTo(L + 85, y); x.lineTo(R, y); x.stroke();
+  setF(x, 9); x.fillText('Ort, Datum', L, y + 4.5); x.fillText(`Unterschrift Behandler (${st.name})`, L + 85, y + 4.5);
+  return c;
+}
+function editVertragDoc(p) {
+  const r = currentRezept(p), hm = r ? leistungByKurz(r.heilmittel) : null;
+  const art0 = p.vertrag?.art || (tarifOf(p) === 'hp' || p.kostentraeger === 'HP' ? 'hp' : tarifOf(p) === 'faktor' ? String(p.faktor || 1.3) : 'beihilfe');
+  const haupt0 = p.vertrag?.haupt || hm?.id || (art0 === 'hp' ? 'L-HPG' : 'L-KG'), hb0 = p.vertrag?.hb ?? (r && !r.hausbesuch ? '' : (r?.hbLeistung || defaultHb(p)));
+  const pr = lid => p.preise?.[lid] ?? '';
+  openForm({ title: `${p.kuerzel}: Behandlungsvertrag`, saveLabel: 'Vertrag erstellen', obj: { art: art0, haupt: haupt0, hb: hb0, p1: pr(haupt0), p2: hb0 ? pr(hb0) : '', indikation: p.vertrag?.indikation || (r?.diagnose || '').replace(/\s*\n\s*/g, '; '), zyklus: p.vertrag?.zyklus || r?.einheiten || 10, vertreter: p.vertrag?.vertreter || '', datum: today() }, fields: [
+    { k: 'art', l: 'Vertragsart / Preise', t: 'select', o: VERTRAG_ARTEN },
+    { k: 'haupt', l: 'Hauptleistung', t: 'select', o: live('leistungen').filter(l => l.typ === 'hm').map(l => [l.id, l.text]) },
+    { k: 'hb', l: 'Hausbesuch / Einsatzpauschale', t: 'select', o: [['', 'kein Hausbesuch'], ...live('leistungen').filter(l => l.typ === 'hb').map(l => [l.id, l.text])] },
+    { k: 'html', t: 'html', html: '<div class="mut" style="margin-bottom:8px">Nur bei <b>Heilpraktiker</b>: frei vereinbarte Preise (leer = HP-Preisliste). Bei Privat rechnet die App die Preise aus Beihilfe-Satz bzw. Faktor × GKV.</div>' },
+    { k: 'p1', l: 'HP: Preis Hauptleistung (€)', t: 'number' }, { k: 'p2', l: 'HP: Preis Hausbesuch / Einsatzpauschale (€)', t: 'number' },
+    { k: 'indikation', l: 'Indikation / Diagnose mit ICD', ph: 'z. B. Sturzneigung/Sturzprophylaxe (ICD-10: R29.6)' },
+    { k: 'zyklus', l: 'Rechnung nach … Einheiten', t: 'number' }, { k: 'vertreter', l: 'Vertreten durch (optional)', ph: 'z. B. Tochter Anna Muster / gesetzliche Betreuung' },
+    { k: 'datum', l: 'Vertragsdatum', t: 'date' }],
+    onSave: v => {
+      const preise = { ...(p.preise || {}) };
+      for (const [lid, val] of [[v.haupt, v.p1], [v.hb, v.p2]]) { if (!lid) continue; if (v.art === 'hp' && val !== null && val !== '' && !isNaN(val)) preise[lid] = val; else delete preise[lid]; }
+      const tarif = v.art === 'hp' ? 'hp' : v.art === 'beihilfe' ? 'beihilfe' : 'faktor';
+      put('patienten', { ...p, tarif, faktor: tarif === 'faktor' ? Number(v.art) : p.faktor, preise, vertrag: { art: v.art, haupt: v.haupt, hb: v.hb, indikation: v.indikation, zyklus: v.zyklus, vertreter: v.vertreter, datum: v.datum || today() } });
+      S.modal = null; openView({ type: 'vertrag', id: p.id }); return false;
+    } });
+}
+function vertragHTML(id) {
+  const p = byId('patienten', id); if (!p?.vertrag) return backBtn();
+  const img = renderVertrag(p, 110).toDataURL('image/png');
+  return `<div class="row" style="margin-bottom:10px">${backBtn()}<h2 class="grow" style="margin:0">Behandlungsvertrag</h2></div>
+  <div class="actions" style="position:static"><button class="btn pri grow" data-a="vpdf" data-id="${id}">📄 PDF</button><button class="btn" data-a="vprint" data-id="${id}">🖨 2x drucken</button><button class="btn" data-a="vertragdoc" data-id="${id}">✎ Ändern</button></div>
+  <div class="card mut">Die Preise im Vertrag gelten ab jetzt auch für die Rechnungen dieses Patienten. Vertragstext bitte einmal fachlich/rechtlich prüfen lassen.</div>
+  <img src="${img}" style="width:100%;border:1px solid var(--line);border-radius:8px;background:#fff">`;
+}
+
+/* ---------- Ansicht: Berichte ---------- */
+function berichteHTML() {
+  const act = live('patienten').filter(p => p.status === 'aktiv');
+  const due = act.map(p => { const r = currentRezept(p); return { p, r, ri: r && r.status !== 'abgeschlossen' ? rezeptInfo(r) : null }; }).filter(x => x.ri?.folge && !hasNewer(x.p, x.r));
+  const last = live('berichte').sort(byDate).reverse().slice(0, 15);
+  const res = live('rechnungen').sort((a, b) => (a.nr < b.nr ? 1 : -1));
+  const offen = res.filter(r => r.status !== 'bezahlt');
+  const fertig = live('rezepte').filter(r => !r.rechnungId && rezeptInfo(r).rest <= 0 && rezDa(r).length && (byId('patienten', r.patientId)?.kostentraeger || 'GKV') !== 'GKV');
+  const reCard = `<div class="card"><h3>💶 Rechnungen · offen ${offen.length} = ${eur(offen.reduce((s, r) => s + (r.summe || 0), 0))} €</h3>
+    ${fertig.map(r => { const p = byId('patienten', r.patientId); return `<div class="li"><div class="grow">${pLabel(p)}<br><span class="mut">${esc(rzKurz(r))} · vollständig – noch keine Rechnung</span></div><button class="btn sm pri" data-a="newre" data-id="${r.id}">💶 Rechnung</button></div>`; }).join('')}
+    ${res.slice(0, 20).map(rc => { const p = byId('patienten', rc.patientId); return `<div class="li" data-a="openre" data-id="${rc.id}" style="cursor:pointer"><div class="grow"><b>${esc(rc.nr)}</b> · ${p ? pLabel(p) : '?'}<br><span class="mut">${de(rc.datum, 1)} · ${eur(rc.summe)} €</span></div>${rc.status === 'bezahlt' ? '<span class="badge b-ok">bezahlt</span>' : '<span class="badge b-warn">offen</span>'}</div>`; }).join('') || (fertig.length ? '' : '<div class="mut">Noch keine Rechnungen. Erstellen: Patient › Rezeptkarte › 💶 Rechnung.</div>')}</div>`;
+  const ym = today().slice(0, 7), mm = monatsAbschluss(ym), offAb = abgabeOffen().length;
+  const monCard = `<div class="card" data-a="openmon" style="cursor:pointer"><div class="row"><div class="grow"><h3 style="margin:0 0 4px">📊 GKV-Monatsabschluss ${ymLabel(ym)}</h3>
+    <span class="mut">${mm.rows.length} Rezepte abgegeben · Umsatz ${eur(mm.G)} € · dein Anteil <b style="color:var(--pri)">${eur(mm.anteil)} €</b> (Auszahlung ca. Ende ${ymLabel(ymAdd(ym, Number(DB.settings.auszahlungMonate) || 2))})${offAb ? ` · <b>${offAb} fertig, noch nicht abgegeben</b>` : ''}</span></div><span class="mut">›</span></div></div>`;
+  return monCard + reCard + `<div class="card"><h3>Folge-Rezept fällig · ${due.length}</h3>
+    ${due.map(({ p, r, ri }) => `<div class="li" data-a="openp" data-id="${p.id}" style="cursor:pointer"><div class="grow">${pLabel(p)}<br><span class="badge">${esc(r.heilmittel)} ${ri.used}/${r.einheiten}</span>${ri.w.map(wBadge).join('')} <span class="mut">${esc(byId('aerzte', r.arztId || p.arztId)?.name || '')}</span></div><button class="btn sm" data-a="folgerz" data-id="${p.id}">+ Rezept</button></div>`).join('') || '<div class="mut">Aktuell nichts fällig 👍</div>'}
+    <button class="btn pri" style="margin-top:10px;width:100%" data-a="newfax">📠 Fax an Arzt zusammenstellen</button></div>
+  <div class="card"><h3>Neuer Therapiebericht</h3><div class="row"><select id="berp" class="grow" style="font-size:16px;padding:10px;border:1px solid var(--line);border-radius:10px">
+    ${act.sort((a, b) => String(a.kuerzel).localeCompare(b.kuerzel)).map(p => `<option value="${p.id}">${esc(p.kuerzel)}${S.names ? ' – ' + esc(pName(p)) : ''}</option>`).join('')}</select>
+    <button class="btn pri" data-a="newberSel">Erstellen</button></div></div>
+  <div class="card"><h3>Zuletzt erstellt</h3>${last.map(b => { const p = byId('patienten', b.patientId); return `<div class="li" data-a="openber" data-id="${b.id}" style="cursor:pointer"><div class="grow">${p ? pLabel(p) : '?'} <span class="mut">· ${de(b.datum, 1)}</span></div><span class="mut">›</span></div>`; }).join('') || '<div class="mut">Noch keine Berichte.</div>'}</div>`;
+}
+function newDraft(pid) {
+  const p = byId('patienten', pid), r = currentRezept(p), ri = r ? rezeptInfo(r) : null, prev = latestBericht(pid);
+  const vo = r ? `Die Behandlung wurde gemäß der Verordnung vom ${de(r.datum)} durchgeführt.` : 'Die Behandlung wurde gemäß der Verordnung durchgeführt.';
+  const felder = prev ? { ...JSON.parse(JSON.stringify(prev.felder)), durchfuehrung: vo }
+    : { stand: '', besonderheiten: '-', durchfuehrung: vo, abbruch: 'Die Behandlung wurde nicht abgebrochen.', fortsetzung: '', prognose: '', vorschlaege: '-' };
+  return { patientId: pid, rezeptId: r?.id || '', arztId: r?.arztId || prev?.arztId || p.arztId || '', datum: today(), von: ri?.first || r?.datum || today(),
+    modus: prev?.modus === 'fortfuehrend' ? 'fortfuehrend' : 'bis', bis: ri?.bisVor || today(), felder, ausBericht: prev?.datum || null };
+}
+function draftFromRezept() {
+  const r = byId('rezepte', S.draft.rezeptId); if (!r) return;
+  const ri = rezeptInfo(r); S.draft.von = ri.first || r.datum; S.draft.bis = ri.bisVor || today(); S.draft.arztId = r.arztId || S.draft.arztId;
+  S.draft.felder.durchfuehrung = `Die Behandlung wurde gemäß der Verordnung vom ${de(r.datum)} durchgeführt.`;
+}
+function berichtHTML() {
+  const d = S.draft, p = byId('patienten', d.patientId); if (!p) return backBtn();
+  const r = byId('rezepte', d.rezeptId), ctx = tokCtx(p, r);
+  const rz = live('rezepte').filter(x => x.patientId === p.id).sort(byDate).reverse();
+  const sel = (k, opts) => `<select data-ch="dset" data-k="${k}" style="display:block;width:100%;margin-top:4px;font-size:16px;padding:10px;border:1px solid var(--line);border-radius:10px">${opts.map(([v, l]) => `<option value="${esc(v)}"${String(d[k]) === String(v) ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+  const inp = (k, type) => `<input type="${type}" value="${esc(d[k])}" data-in="dset" data-k="${k}" style="display:block;width:100%;margin-top:4px;font-size:16px;padding:10px;border:1px solid var(--line);border-radius:10px">`;
+  const bs = f => live('bausteine').filter(b => b.feld === f).sort((a, b) => (a.pos ?? 0) - (b.pos ?? 0));
+  const chip = (k, t, auto) => `<button class="chip${auto ? ' auto' : ''}" data-a="chip" data-k="${k}" data-t="${esc(t)}" title="${esc(t)}">${auto ? '⚡ ' : '+ '}${t === '-' ? '„-“ (nichts Besonderes)' : esc(t.length > 80 ? t.slice(0, 78) + '…' : t)}</button>`;
+  return `<div class="row" style="margin-bottom:10px">${backBtn()}<h2 class="grow" style="margin:0">Therapiebericht</h2></div>
+  <div class="card"><b>${pLabel(p)}</b> <span class="mut">${p.geb ? '· geb. ' + de(p.geb, 1) : ''}</span>
+    <div class="grid2" style="margin-top:10px"><label class="f">Rezept${sel('rezeptId', [['', '–'], ...rz.map(x => [x.id, rzKurz(x)])])}</label><label class="f">Verordnender Arzt${sel('arztId', [['', '–'], ...live('aerzte').map(a => [a.id, a.name])])}</label>
+    <label class="f">Berichtsdatum${inp('datum', 'date')}</label><label class="f">Behandlung vom${inp('von', 'date')}</label>
+    <label class="f">Zeitraum${sel('modus', [['bis', 'bis voraussichtlich …'], ['fortfuehrend', 'fortführend']])}</label>${d.modus === 'bis' ? `<label class="f">bis voraussichtlich${inp('bis', 'date')}</label>` : '<div></div>'}</div>
+    ${r ? (() => { const ri = rezeptInfo(r); return `<div class="row" style="background:var(--pri2);border-radius:10px;padding:8px 10px;margin-bottom:8px"><div class="grow" style="font-size:14px">📋 <b>Aus der Quittierung:</b> ${ri.used}/${r.einheiten} Behandlungen${ri.first ? ` · erste ${de(ri.first)}` : ''}${ri.last ? ` · letzte ${de(ri.last)}` : ''} · ${ri.rest > 0 ? `voraussichtliches Ende <b>${de(ri.bisVor)}</b> (${ri.rest} offen, ${r.freq || 1}x/Woche)` : '<b>Rezept voll</b>'}</div><button class="btn sm" data-a="drz">↻ übernehmen</button></div>`; })() : `<div class="row" style="background:var(--warnbg);border-radius:10px;padding:8px 10px;margin-bottom:8px"><div class="grow" style="font-size:14px">Kein Rezept erfasst.</div><button class="btn sm" data-a="folgerz" data-id="${p.id}">+ Rezept</button></div>`}
+    ${d.ausBericht ? `<div class="mut" style="margin-bottom:6px">📝 Texte aus dem Bericht vom ${de(d.ausBericht, 1)} übernommen – bitte kurz drüberlesen.</div>` : ''}
+    <div class="mut">⚡ = automatisch aus deinen Daten · + = deine Textbausteine (Mehr › Textbausteine)</div></div>
+  ${FELDER.map(([k, lab]) => `<div class="card"><div class="row"><h3 class="grow" style="margin:0">${esc(lab)}</h3><button class="btn sm" data-a="clr" data-k="${k}">leeren</button></div>
+    ${k === 'fortsetzung' ? '<div class="mut"><i>„Fortsetzung der Therapie vorgeschlagen:“</i> wird automatisch davorgesetzt.</div>' : ''}
+    <div class="chips">${autoChips(k, p, r).map(t => chip(k, t, true)).join('')}${bs(k).map(b => chip(k, fill(b.text, ctx))).join('')}</div>
+    <label class="f"><textarea id="ta-${k}" data-in="dfeld" data-k="${k}">${esc(d.felder[k])}</textarea></label></div>`).join('')}
+  <div class="actions"><button class="btn pri grow" data-a="saveber">💾 Speichern</button><button class="btn pri" data-a="tofax">📠 Zum Arzt-Fax</button><button class="btn" data-a="pdfber">📄 PDF</button><button class="btn" data-a="printber">🖨</button>${d.id ? '<button class="btn danger" data-a="delber">Löschen</button>' : ''}</div>`;
+}
+function saveDraft() { const d = S.draft; const saved = put('berichte', JSON.parse(JSON.stringify(d.id ? d : { ...d }))); S.draft.id = saved.id; return saved; }
+
+/* ---------- Ansicht: Fax an Arzt ---------- */
+function faxInit(arztId) {
+  const a = arztId || live('aerzte')[0]?.id || '';
+  const ps = live('patienten').filter(p => p.status === 'aktiv' && (p.arztId === a || currentRezept(p)?.arztId === a || latestBericht(p.id)?.arztId === a));
+  const sel = {};
+  for (const p of ps) { const r = currentRezept(p), ri = r ? rezeptInfo(r) : null, b = latestBericht(p.id); const ber = !!(b && diffDays(b.datum, today()) <= 21 && (!b.arztId || b.arztId === a)); sel[p.id] = { req: (!!ri?.folge || ber) && !hasNewer(p, r), wunsch: r ? rzWunsch(r) : '12x KG mit Hausbesuch', ber }; }
+  const cnt = {}; ps.forEach(p => cnt[p.einrichtungId] = (cnt[p.einrichtungId] || 0) + 1);
+  const eid = Object.entries(cnt).sort((x, y) => y[1] - x[1])[0]?.[0] || '';
+  return { arztId: a, eid, intro: true, sel };
+}
+function faxHTML() {
+  const f = S.fax, a = byId('aerzte', f.arztId);
+  const rows = Object.keys(f.sel).map(pid => byId('patienten', pid)).filter(Boolean);
+  return `<div class="row" style="margin-bottom:10px">${backBtn()}<h2 class="grow" style="margin:0">Fax an Arzt</h2></div>
+  <div class="card"><label class="f">Arzt<select data-ch="faxarzt" style="display:block;width:100%;margin-top:4px;font-size:16px;padding:10px;border:1px solid var(--line);border-radius:10px">${live('aerzte').map(x => `<option value="${x.id}"${x.id === f.arztId ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
+    ${a && !a.fax ? '<div class="mut">⚠ Für diesen Arzt ist keine Faxnummer hinterlegt (Mehr › Ärzte).</div>' : ''}
+    <label class="f">Rezept-Übergabe / Einrichtung im Text<select data-ch="faxset" data-k="eid" style="display:block;width:100%;margin-top:4px;font-size:16px;padding:10px;border:1px solid var(--line);border-radius:10px"><option value="">– ohne Übergabe-Satz –</option>${live('einrichtungen').filter(e => e.typ !== 'hb').map(e => `<option value="${e.id}"${e.id === f.eid ? ' selected' : ''}>${esc(e.name)}</option>`).join('')}</select></label>
+    <label class="cb"><input type="checkbox" data-ch="faxset" data-k="intro"${f.intro ? ' checked' : ''}> Einleitung „wie von Ihnen gewünscht …“</label></div>
+  <div class="card"><h3>Patienten von ${esc(a?.name || '–')}</h3>${rows.map(p => { const x = f.sel[p.id], b = latestBericht(p.id); return `<div class="pt">${pLabel(p)}
+      <label class="cb"><input type="checkbox" data-ch="faxp" data-id="${p.id}" data-k="req"${x.req ? ' checked' : ''}> Folge-Rezept anfordern</label>
+      ${x.req ? `<input value="${esc(x.wunsch)}" data-in="faxw" data-id="${p.id}" style="width:100%;font-size:15px;padding:8px;border:1px solid var(--line);border-radius:10px">` : ''}
+      <label class="cb"><input type="checkbox" data-ch="faxp" data-id="${p.id}" data-k="ber"${x.ber ? ' checked' : ''}${b ? '' : ' disabled'}> Bericht beilegen ${b ? `<span class="mut">(vom ${de(b.datum)})</span>` : `<span class="mut">(noch keiner – </span><a class="mut" data-a="newber" data-id="${p.id}"><u>jetzt schreiben</u></a><span class="mut">)</span>`}</label></div>`; }).join('') || '<div class="mut">Keine aktiven Patienten bei diesem Arzt.</div>'}</div>
+  ${(() => { const nb = Object.values(f.sel).filter(x => x.ber).length, nr = Object.values(f.sel).filter(x => x.req).length; return `<div class="card"><b>Fax enthält:</b> Anschreiben${nr ? ` mit ${nr} Rezept-Anforderung${nr > 1 ? 'en' : ''}` : ''}${nb ? ` + ${nb} Bericht${nb > 1 ? 'e' : ''}` : ''} = <b>${1 + nb} Seite${nb ? 'n' : ''}</b></div>`; })()}
+  <div class="actions"><button class="btn pri grow" data-a="faxpdf">📄 Fax-PDF (alle Seiten)</button>${navigator.canShare ? '<button class="btn pri" data-a="faxpdf" data-share="1">📤 Teilen</button>' : ''}<button class="btn" data-a="faxprint">🖨</button></div>
+  <details class="card"><summary class="mut">FRITZ!Box-Notlösung (Text + Einzelbilder)</summary><p class="mut">Die FRITZ!Box nimmt pro Fax nur ein Bild. Anschreiben-Text kopieren, ins Textfeld einfügen, ersten Bericht als Bild anhängen; jeder weitere Bericht = eigenes Fax.</p>
+    <div class="row"><button class="btn sm" data-a="faxtext">📋 Anschreiben-Text</button><button class="btn sm" data-a="faxjpg">📠 Einzelbilder</button></div></details>`;
+}
+function faxPages() {
+  const f = S.fax, a = byId('aerzte', f.arztId), e = byId('einrichtungen', f.eid), st = DB.settings;
+  const req = Object.entries(f.sel).filter(([, x]) => x.req).map(([pid, x]) => ({ p: byId('patienten', pid), w: x.wunsch })).filter(x => x.p);
+  const ber = Object.entries(f.sel).filter(([, x]) => x.ber).map(([pid]) => latestBericht(pid)).filter(Boolean);
+  if (!req.length && !ber.length) { toast('Bitte mindestens ein Rezept oder einen Bericht auswählen'); return null; }
+  const bei = e?.beiText ? ` ${e.beiText}` : '';
+  const who = p => `${p.name || p.kuerzel || '?'}${p.vorname ? ', ' + p.vorname : ''}${p.geb ? ` (geb. ${de(p.geb)})` : ''}`;
+  const absaetze = [];
+  if (ber.length) absaetze.push(`${f.intro ? 'wie von Ihnen gewünscht, sende' : 'anbei sende'} ich Ihnen ${ber.length === 1 ? 'den Therapiebericht meines Patienten' : 'die Therapieberichte meiner Patienten'}${bei}.`);
+  else if (f.intro) absaetze.push(`wie besprochen wende ich mich bezüglich meiner Patienten${bei} an Sie.`);
+  const schluss = [];
+  if (req.length && e) schluss.push(`${req.length > 1 ? 'Die Rezepte' : 'Das Rezept'} können Sie über die Apotheke oder bei Ihrem Besuch${bei}${e.adresse ? ', ' + e.adresse : ''}, übergeben.`);
+  schluss.push('Für alle Fragen stehe ich Ihnen gerne telefonisch oder per E-Mail zur Verfügung.');
+  const brief = {
+    absender: [st.praxis ? `${st.praxis} – ${st.name}` : st.name, st.titel || '', `Tel: ${st.tel || ''}`, `E-Mail: ${st.mail || ''}`],
+    an: a?.name || '', fax: a?.fax || '', ortDatum: `${st.ort || ''}, ${de(today(), 1)}`,
+    betreff: ber.length && req.length ? 'Therapieberichte und Bitte um Folgeverordnungen' : req.length ? 'Bitte um Folgeverordnungen' : 'Therapieberichte',
+    anrede: `${a?.anrede || 'Sehr geehrte Damen und Herren'},`, absaetze,
+    listen: [
+      { titel: 'Ich bitte hiermit um die Ausstellung weiterer Rezepte für:', items: req.map(({ p, w }) => `${who(p)} – ${w}`) },
+      { titel: req.length ? 'Außerdem liegen Therapieberichte bei für:' : 'Die Therapieberichte betreffen:', items: ber.filter(b => !req.some(x => x.p.id === b.patientId)).map(b => who(byId('patienten', b.patientId) || {})) },
+    ],
+    schluss, unterschrift: [`${st.name} (${st.titel || 'Physiotherapeut'})`, `Tel: ${st.tel || ''}`, `E-Mail: ${st.mail || ''}`],
+    anlagen: ber.length ? `Anlage${ber.length > 1 ? 'n' : ''}: ${ber.length} Therapiebericht${ber.length > 1 ? 'e' : ''}` : '',
+  };
+  return { brief, ber, a };
+}
+
+/* ---------- Ansicht: Mehr ---------- */
+function mehrHTML() {
+  const last = VAULT.lastExport;
+  const L = (k, i, t, s) => `<div class="li" data-a="sub" data-k="${k}" style="cursor:pointer"><span style="font-size:22px">${i}</span><div class="grow"><b>${t}</b><br><span class="mut">${s}</span></div><span class="mut">›</span></div>`;
+  return `<div class="card">${L('sync', '🔄', 'Sync & Sicherung', last ? `Letzte Sync-Datei: ${de(last.slice(0, 10), 1)}` : 'Noch keine Sync-Datei erstellt')}
+    ${L('tour', '🗓️', 'Tourplan', 'Wochentage, Zeiten, Einrichtungen')}${L('einrichtungen', '🏠', 'Einrichtungen', 'Heime, Häuser, Wohnbereiche')}
+    ${L('aerzte', '🩺', 'Ärzte', 'Namen, Briefanrede, Faxnummern')}${L('bausteine', '🧩', 'Textbausteine', 'Sätze für Therapieberichte')}
+    ${L('massnahmen', '💪', 'Maßnahmen', 'Behandlungsplan-Bausteine')}${L('preise', '💶', 'Preise & Zuzahlung', 'GKV, Beihilfe, Heilpraktiker, Steigerung 2027')}${L('praxis', '👤', 'Praxis & Absender', 'Name, Telefon, E-Mail')}
+    ${L('sicherheit', '🔐', 'Sicherheit', 'Passwort, Notfall-Schlüssel, Auto-Sperre')}${L('test', '🧪', 'Testdaten', 'Beispielpatienten zum Ausprobieren')}</div>
+    ${last && diffDays(last.slice(0, 10), today()) > 3 || !last ? '<div class="card b-warn" style="background:var(--warnbg)">💡 Erstelle regelmäßig eine Sync-Datei – sie ist auch deine Sicherung, falls das Handy verloren geht.</div>' : ''}
+    <p class="mut" style="text-align:center">App-Version ${APP_VERSION} · Datenbank-Schema ${DB.schema}</p>`;
+}
+const SUB = {
+  sync: () => `<div class="row" style="margin-bottom:10px">${backBtn()}<h2 class="grow" style="margin:0">Sync & Sicherung</h2></div>
+    <div class="card"><h3>1 · Sync-Datei erstellen</h3><p class="mut">Die Datei ist komplett verschlüsselt – Google Drive & Co. sehen nur Datensalat. Lege sie in einen festen Drive-Ordner, z. B. „Praxis-Sync“.</p>
+      <div class="row"><button class="btn pri" data-a="exp">⬇ Sync-Datei speichern</button>${navigator.canShare ? '<button class="btn" data-a="expshare">📤 Teilen (z. B. an Drive)</button>' : ''}</div></div>
+    <div class="card"><h3>2 · Auf dem anderen Gerät einlesen</h3><p class="mut">Neue und geänderte Einträge werden zusammengeführt – es geht nichts verloren. Bei gleichzeitigen Änderungen am selben Eintrag gewinnt die neuere.</p>
+      <input type="file" accept=".json,application/json" data-ch="imp"></div>
+    <div class="card"><h3>Startdaten einlesen</h3><p class="mut">Einmalig nach der Einrichtung: deine Praxisdaten, Einrichtungen, Tourplan und Ärzte aus der Datei <b>startdaten.json</b> übernehmen (dasselbe Feld wie oben – die App erkennt die Datei automatisch).</p></div>`,
+  tour: () => {
+    const bl = live('bloecke').sort((a, b) => a.tag - b.tag || t2m(a.start) - t2m(b.start));
+    let h = `<div class="row" style="margin-bottom:10px">${backBtn()}<h2 class="grow" style="margin:0">Tourplan</h2><button class="btn sm pri" data-a="newblock">+ Block</button></div>`;
+    for (let t = 1; t <= 7; t++) { const l = bl.filter(b => b.tag === t); if (!l.length) continue;
+      h += `<div class="card"><h3>${WTAG[t % 7]}</h3>${l.map(b => `<div class="li" data-a="editblock" data-id="${b.id}" style="cursor:pointer"><span class="zeit">${b.start}–${b.ende}</span><div class="grow">${esc(byId('einrichtungen', b.einrichtungId)?.name || '?')} ${b.label ? `<span class="mut">(${esc(b.label)})</span>` : ''}<br><span class="mut">${blockPatients(b).length} Patienten</span></div><span class="mut">✎</span></div>`).join('')}</div>`; }
+    return h;
+  },
+  einrichtungen: () => `<div class="row" style="margin-bottom:10px">${backBtn()}<h2 class="grow" style="margin:0">Einrichtungen</h2><button class="btn sm pri" data-a="newein">+ Neu</button></div>
+    <div class="card">${live('einrichtungen').map(e => `<div class="li" data-a="editein" data-id="${e.id}" style="cursor:pointer"><div class="grow"><b>${esc(e.name)}</b><br><span class="mut">${esc(e.bereiche.map(b => b.name).join(' · '))}</span></div><span class="mut">✎</span></div>`).join('')}</div>`,
+  aerzte: () => `<div class="row" style="margin-bottom:10px">${backBtn()}<h2 class="grow" style="margin:0">Ärzte</h2><button class="btn sm pri" data-a="newarzt">+ Neu</button></div>
+    <div class="card">${live('aerzte').map(a => `<div class="li" data-a="editarzt" data-id="${a.id}" style="cursor:pointer"><div class="grow"><b>${esc(a.name)}</b><br><span class="mut">${a.fax ? 'Fax ' + esc(a.fax) : '⚠ keine Faxnummer'}</span></div><span class="mut">✎</span></div>`).join('')}</div>`,
+  massnahmen: () => `<div class="row" style="margin-bottom:10px">${backBtn()}<h2 class="grow" style="margin:0">Maßnahmen</h2><button class="btn sm pri" data-a="newmn">+ Neu</button></div>
+    <div class="card"><p class="mut">„Kurz“ erscheint in Listen und im Verlauf, „Satzbaustein“ im automatischen Satz „Die Therapie umfasst …“.</p>${live('massnahmen').sort((a, b) => (a.pos ?? 0) - (b.pos ?? 0)).map(m => `<div class="li" data-a="editmn" data-id="${m.id}" style="cursor:pointer"><div class="grow"><b>${esc(m.kurz)}</b><br><span class="mut">${esc(m.satz)}</span></div><span class="mut">✎</span></div>`).join('')}</div>`,
+  bausteine: () => `<div class="row" style="margin-bottom:10px">${backBtn()}<h2 class="grow" style="margin:0">Textbausteine</h2><button class="btn sm pri" data-a="newbs">+ Neu</button></div>
+    <div class="card mut">Platzhalter werden beim Einfügen ersetzt: <b>{Der Patient}</b> → „Die Patientin“, <b>{er}</b>, <b>{seinen}</b>, <b>{seines}</b>, <b>{dem Patienten}</b>, <b>{des Patienten}</b> … sowie <b>{Rezeptwunsch}</b> (z. B. „12x KG mit Hausbesuch“), <b>{Frequenz}</b>, <b>{VO-Datum}</b>.</div>
+    ${FELDER.map(([k, lab]) => `<div class="card"><h3>${esc(lab)}</h3>${live('bausteine').filter(b => b.feld === k).sort((a, b) => (a.pos ?? 0) - (b.pos ?? 0)).map(b => `<div class="li" data-a="editbs" data-id="${b.id}" style="cursor:pointer"><div class="grow">${esc(b.text)}</div><span class="mut">✎</span></div>`).join('') || '<div class="mut">–</div>'}</div>`).join('')}`,
+  sicherheit: () => `<div class="row" style="margin-bottom:10px">${backBtn()}<h2 class="grow" style="margin:0">Sicherheit</h2></div>
+    <div class="card"><div class="li" data-a="lock" style="cursor:pointer"><span>🔒</span><div class="grow">Jetzt sperren</div></div>
+    <div class="li" data-a="pwchange" style="cursor:pointer"><span>🔑</span><div class="grow">Passwort ändern</div></div>
+    <div class="li" data-a="newrec" style="cursor:pointer"><span>🆘</span><div class="grow">Neuen Notfall-Schlüssel erzeugen<br><span class="mut">Der alte wird damit ungültig.</span></div></div>
+    <div class="li" data-a="autolock" style="cursor:pointer"><span>⏱️</span><div class="grow">Auto-Sperre nach ${DB.settings.autolock || 15} Min. ohne Bedienung</div></div></div>`,
+  preise: () => {
+    const st = DB.settings, d27 = st.steigAb;
+    return `<div class="row" style="margin-bottom:10px">${backBtn()}<h2 class="grow" style="margin:0">Preise</h2><button class="btn sm pri" data-a="newls">+ Leistung</button></div>
+    <div class="card"><div class="row"><div class="grow mut">GKV-Steigerung <b>+${eur(st.steigProz)} %</b> ab ${de(st.steigAb, 1)} · Zuzahlung je VO <b>${eur(st.zzFixAlt)} €</b>, ab VO-Datum ${de(st.zzAb, 1)} <b>${eur(st.zzFixNeu)} €</b> (+ 10 %)</div><button class="btn sm" data-a="preiseset">✎</button></div></div>
+    <div class="card" style="overflow:auto"><table class="vl"><tr><td class="mut">Leistung</td><td class="mut">GKV 2026</td><td class="mut">GKV ab ${de(d27)}</td><td class="mut">Beihilfe</td><td class="mut">HP</td></tr>
+    ${live('leistungen').map(l => `<tr data-a="editls" data-id="${l.id}" style="cursor:pointer"><td><b>${esc(l.kurz)}</b><br><span class="mut">${esc(l.pos)}</span></td><td>${eur(l.gkv)}</td><td>${eur(gkvAm(l, d27))}${l.gkvNeu === '' || l.gkvNeu == null ? '<span class="mut">*</span>' : ''}</td><td>${eur(l.beihilfe)}</td><td>${eur(l.hp)}<br><span class="mut">1,3× = ${eur(gkvAm(l, today()) * 1.3)}</span></td></tr>`).join('')}</table>
+    <p class="mut">* vorläufig berechnet (+${eur(st.steigProz)} %) – sobald die neue GKV-Liste da ist, den genauen Preis bei der Leistung eintragen. Privat „GKV × Faktor“ rechnet automatisch mit.</p>
+    <button class="btn sm" data-a="hpround">HP-Preise neu auf 1,3 × GKV runden</button></div>`;
+  },
+  test: () => `<div class="row" style="margin-bottom:10px">${backBtn()}<h2 class="grow" style="margin:0">Testdaten</h2></div>
+    <div class="card"><p>Legt 4 erfundene Patienten mit Rezepten und Behandlungen an, damit du alles gefahrlos ausprobieren kannst.</p>
+    <div class="row"><button class="btn pri" data-a="testadd">Testdaten anlegen</button><button class="btn" data-a="testdel">Testdaten entfernen</button></div></div>
+    <div class="card"><h3>Gefahrenzone</h3><p class="mut">Löscht alle Daten auf <b>diesem</b> Gerät unwiderruflich.</p><button class="btn danger" data-a="wipe">Alles löschen</button></div>`,
+};
+function editLs(l) {
+  openForm({ title: l ? 'Leistung bearbeiten' : 'Neue Leistung', obj: l || { typ: 'hm', gkvNeu: '' }, fields: [
+    { k: 'kurz', l: 'Kurz (wie im Rezept, z. B. KG-ZNS)', req: 1 }, { k: 'text', l: 'Text auf der Rechnung', req: 1 }, { k: 'pos', l: 'GKV-Positionsnummer' },
+    { k: 'typ', l: 'Art', t: 'select', o: [['hm', 'Heilmittel'], ['hb', 'Hausbesuch'], ['sonst', 'Sonstiges']] },
+    { k: 'gkv', l: 'GKV-Preis 2026 (€)', t: 'number' }, { k: 'gkvNeu', l: 'GKV-Preis ab Steigerung (€) – leer = automatisch +%', t: 'number' },
+    { k: 'beihilfe', l: 'Beihilfe-Höchstbetrag (€)', t: 'number' }, { k: 'hp', l: 'Heilpraktiker-Preis (€)', t: 'number' }],
+    onSave: v => { put('leistungen', { ...(l || {}), ...v, gkvNeu: v.gkvNeu ?? '' }); },
+    onDelete: l ? () => { if (!confirm('Leistung löschen?')) return false; del('leistungen', l.id); return true; } : null });
+}
+function editPraxis() {
+  openForm({ title: 'Praxis & Absender', obj: DB.settings, fields: [
+    { k: 'name', l: 'Name' }, { k: 'titel', l: 'Berufsbezeichnung' }, { k: 'hpTitel', l: 'Bezeichnung als Heilpraktiker' }, { k: 'praxis', l: 'Praxisname' },
+    { k: 'tel', l: 'Telefon' }, { k: 'mail', l: 'E-Mail' }, { k: 'ort', l: 'Ort (für Datumszeile im Fax)' },
+    { k: 'html', t: 'html', html: '<h3 style="margin-top:14px">Rechnungen</h3>' },
+    { k: 'briefkopf', l: 'Briefkopf (erste Zeile)' }, { k: 'strasse', l: 'Straße + Nr.' }, { k: 'plzort', l: 'PLZ + Ort' },
+    { k: 'steuernr', l: 'Steuernummer' }, { k: 'bank', l: 'Bank (z. B. Kreissparkasse Walsrode)' }, { k: 'iban', l: 'IBAN' }, { k: 'bic', l: 'BIC' },
+    { k: 'zahlungsziel', l: 'Zahlungsziel (Wochen)', t: 'number' }, { k: 'steuerhinweis', l: 'Steuerhinweis' },
+    { k: 'reNext', l: 'Nächste Rechnungsnummer (Zahl, z. B. 5327 → R-005327)', t: 'number' }],
+    onSave: v => { setSettings(v); } });
+}
+function editBlock(b) {
+  openForm({ title: b ? 'Tour-Block bearbeiten' : 'Neuer Tour-Block', obj: b || { tag: 1, start: '08:00', ende: '12:00' }, fields: [
+    { k: 'tag', l: 'Wochentag', t: 'select', o: [1, 2, 3, 4, 5, 6, 7].map(t => [t, WTAG[t % 7]]) },
+    { k: 'start', l: 'Beginn', t: 'time', req: 1 }, { k: 'ende', l: 'Ende', t: 'time', req: 1 },
+    { k: 'einrichtungId', l: 'Einrichtung', t: 'select', o: live('einrichtungen').map(e => [e.id, e.name]) },
+    { k: 'label', l: 'Bezeichnung (optional)', ph: 'z. B. Haus 2 + Haus 1' }],
+    onSave: v => { put('bloecke', { order: [], ...(b || {}), ...v, tag: Number(v.tag) }); },
+    onDelete: b ? () => { if (!confirm('Block löschen? Patienten verlieren diesen Tourplatz.')) return false; del('bloecke', b.id); return true; } : null });
+}
+function editEin(e) {
+  openForm({ title: e ? 'Einrichtung bearbeiten' : 'Neue Einrichtung', obj: e ? { ...e, bereicheTxt: e.bereiche.map(b => b.name).join('\n') } : { typ: 'heim', bereicheTxt: 'Allgemein' }, fields: [
+    { k: 'name', l: 'Name', req: 1 }, { k: 'typ', l: 'Art', t: 'select', o: [['heim', 'Heim / Einrichtung'], ['hb', 'Einzelhausbesuche']] },
+    { k: 'beiText', l: 'Im Fax-Text („… bei Ihrem Besuch ___“)', ph: 'z. B. bei der Familie … / im Seniorenheim …' },
+    { k: 'adresse', l: 'Adresse' }, { k: 'kapazitaet', l: 'Kapazität: max. Bewohner pro Besuchstag (leer = keine Grenze)', t: 'number' }, { k: 'bereicheTxt', l: 'Bereiche / Häuser / Stationen (eine pro Zeile)', t: 'textarea' }],
+    onSave: v => {
+      const names = v.bereicheTxt.split('\n').map(s => s.trim()).filter(Boolean); delete v.bereicheTxt;
+      const old = e?.bereiche || [];
+      const bereiche = (names.length ? names : ['Allgemein']).map(n => old.find(b => b.name === n) || { id: uid(), name: n });
+      put('einrichtungen', { ...(e || {}), ...v, bereiche });
+    },
+    onDelete: e ? () => { if (live('patienten').some(p => p.einrichtungId === e.id)) { alert('Es sind noch Patienten zugeordnet.'); return false; } if (!confirm('Einrichtung löschen?')) return false; live('bloecke').filter(b => b.einrichtungId === e.id).forEach(b => del('bloecke', b.id)); del('einrichtungen', e.id); return true; } : null });
+}
+function editArzt(a) {
+  openForm({ title: a ? 'Arzt bearbeiten' : 'Neuer Arzt', obj: a || {}, fields: [
+    { k: 'name', l: 'Name (wie im Bericht)', req: 1, ph: 'Dr. med. …' }, { k: 'anrede', l: 'Briefanrede', ph: 'Sehr geehrter Herr Dr. …' },
+    { k: 'fax', l: 'Faxnummer' }, { k: 'tel', l: 'Telefon' }],
+    onSave: v => { put('aerzte', { ...(a || {}), ...v }); },
+    onDelete: a ? () => { if (!confirm('Arzt löschen?')) return false; del('aerzte', a.id); return true; } : null });
+}
+function editMn(m) {
+  openForm({ title: m ? 'Maßnahme bearbeiten' : 'Neue Maßnahme', obj: m || { pos: live('massnahmen').length }, fields: [
+    { k: 'kurz', l: 'Kurz', req: 1 }, { k: 'satz', l: 'Satzbaustein (klein geschrieben, z. B. „Transferübungen“)', req: 1 }, { k: 'pos', l: 'Reihenfolge', t: 'number' }],
+    onSave: v => { put('massnahmen', { ...(m || {}), ...v }); },
+    onDelete: m ? () => { del('massnahmen', m.id); return true; } : null });
+}
+function editBs(b) {
+  openForm({ title: b ? 'Textbaustein bearbeiten' : 'Neuer Textbaustein', obj: b || { feld: 'stand', pos: 99 }, fields: [
+    { k: 'feld', l: 'Abschnitt', t: 'select', o: FELDER }, { k: 'text', l: 'Text', t: 'textarea', req: 1 }, { k: 'pos', l: 'Reihenfolge', t: 'number' }],
+    onSave: v => { if (!v.text) return false; put('bausteine', { ...(b || {}), ...v }); },
+    onDelete: b ? () => { del('bausteine', b.id); return true; } : null });
+}
+
+/* ---------- Testdaten ---------- */
+function addTestData() {
+  const E = live('einrichtungen'), A = live('aerzte'), M = live('massnahmen').map(m => m.id);
+  const T = [['Mustermann', 'Erika', '1938-04-12', 'w', 0, 0], ['Beispiel', 'Hans', '1941-09-03', 'm', 1, 0], ['Probe', 'Gerda', '1936-01-22', 'w', 2, 1], ['Test', 'Karl', '1944-07-30', 'm', 2, 3]];
+  T.forEach(([name, vorname, geb, g, ei, bi], i) => {
+    const e = E[ei]; if (!e) return;
+    const p = { test: true, name, vorname, geb, geschlecht: g, einrichtungId: e.id, bereichId: (e.bereiche[bi] || e.bereiche[0]).id, zimmer: String(101 + i * 7), arztId: A[i % A.length]?.id || '',
+      kostentraeger: i === 3 ? 'Privat' : 'GKV', minuten: 20, plan: [M[0], M[1], M[2]].filter(Boolean), sturz: ['niedrig', 'hoch', 'mittel', 'niedrig'][i], hilfsmittel: ['Rollator', '', 'Rollstuhl', ''][i], status: 'aktiv' };
+    p.kuerzel = autoKuerzel(p); p.bloecke = defaultBloecke(e.id, p.bereichId); put('patienten', p);
+    const r = put('rezepte', { test: true, patientId: p.id, datum: addDays(today(), -32 - i * 4), heilmittel: i === 1 ? 'KG-ZNS' : 'KG', einheiten: [12, 10, 24, 10][i], freq: 2, hausbesuch: true, blanko: i === 3, dringlich: false, arztId: p.arztId, status: 'aktiv' });
+    const n = [10, 4, 8, 3][i];
+    for (let k = 0; k < n; k++) { const d = addDays(r.datum, 4 + k * 3); if (d >= today()) break; put('besuche', { test: true, patientId: p.id, rezeptId: r.id, datum: d, status: (i === 1 && k === 2) || (i === 2 && k === 5) ? (k === 5 ? 'ausfall' : 'abgesagt') : 'da', massnahmen: p.plan, notiz: '' }); }
+    if (i === 2) put('unterbrechungen', { test: true, patientId: p.id, typ: 'kh', von: addDays(today(), -12), bis: addDays(today(), -6) });
+  });
+}
+function removeTestData() { for (const c of COLS) live(c).filter(x => x.test).forEach(x => del(c, x.id)); }
+
+/* ---------- Aktionen (Klicks) ---------- */
+const A = {
+  tab: d => { S.tab = d.k; S.view = null; render(false); },
+  back: () => { S.view = S.view?.prev || null; if (S.view?.type !== 'bericht') S.draft = null; if (S.view?.type !== 'rechnung') S.rdraft = null; render(false); },
+  names: () => { S.names = !S.names; render(); },
+  lock: () => lock(),
+  lockmode: d => { S.lock = d.k || null; render(); },
+  codeok: () => { if (!$('#recok')?.checked) return toast('Bitte bestätigen, dass du den Schlüssel aufbewahrt hast.'); S.lock = null; S.recCode = null; render(false); if (!DB.settings.name) { S.tab = 'mehr'; openView({ type: 'sub', k: 'sync' }); toast('Tipp: Hast du eine Startdaten-Datei? Hier unter „Startdaten einlesen“. Sonst: Mehr › Praxis & Absender.', 7000); } },
+  printrec: () => printCanvases([renderRecovery(S.recCode)]),
+  day: d => { const n = Number(d.n); S.date = n === 0 ? today() : addDays(S.date || today(), n); render(); },
+  sortmode: () => { S.sort = !S.sort; render(); },
+  quit: d => {
+    const dt = S.date || today(), p = byId('patienten', d.id), s = d.s;
+    const ex = live('besuche').find(v => v.patientId === p.id && v.datum === dt);
+    if (ex && ex.status === s) { if (ex.notiz) put('besuche', { ...ex, status: '' }); else del('besuche', ex.id); render(); return; }
+    const r = ex?.rezeptId ? byId('rezepte', ex.rezeptId) : pickRezept(p, dt);
+    if (dt > today() && !confirm(`Der ${de(dt)} liegt in der Zukunft. Trotzdem eintragen?`)) return;
+    if (s === 'da') {
+      if (!r) { if (!confirm('Kein gültiges Rezept vorhanden. Trotzdem als behandelt quittieren?')) return; }
+      else { const f = rezeptFehler(r, dt); if (f && !confirm(`⚠ ${f}\n\nTrotzdem quittieren?`)) return; }
+    }
+    put('besuche', { ...(ex || {}), patientId: p.id, datum: dt, status: s, rezeptId: r?.id || '', massnahmen: s === 'da' ? [...(p.plan || [])] : [], notiz: ex?.notiz || '' });
+    render();
+    if (s === 'da' && r) { const ri = rezeptInfo(r, dt); if (ri.rest === 0) toast(`${p.kuerzel}: Rezept ist jetzt voll – Folge-VO?`, 3500); }
+  },
+  note: d => {
+    const dt = S.date || today(), ex = live('besuche').find(v => v.patientId === d.id && v.datum === dt);
+    const t = prompt('Notiz für heute:', ex?.notiz || ''); if (t === null) return;
+    if (ex) put('besuche', { ...ex, notiz: t.trim() }); else if (t.trim()) put('besuche', { patientId: d.id, datum: dt, status: '', rezeptId: '', massnahmen: [], notiz: t.trim() });
+    render();
+  },
+  ub: d => {
+    const dt = S.date || today();
+    if (!confirm(`${d.t === 'kh' ? 'Krankenhaus' : 'Therapiepause'} ab ${de(dt)} eintragen?`)) return;
+    put('unterbrechungen', { patientId: d.id, typ: d.t, von: dt, bis: null }); render();
+  },
+  ubend: d => { const u = byId('unterbrechungen', d.id); const dt = S.date || today(); put('unterbrechungen', { ...u, bis: addDays(dt, -1) < u.von ? u.von : addDays(dt, -1) }); render(); },
+  mv: d => {
+    const b = byId('bloecke', d.b), ids = blockPatients(b).map(p => p.id), i = ids.indexOf(d.id), j = i + Number(d.n);
+    if (j < 0 || j >= ids.length) return; [ids[i], ids[j]] = [ids[j], ids[i]]; put('bloecke', { ...b, order: ids }); render();
+  },
+  openp: d => { S.vAll = false; openView({ type: 'patient', id: d.id }); },
+  newp: () => editPatient(null),
+  editp: d => editPatient(byId('patienten', d.id)),
+  newrz: d => editRezept(null, d.id),
+  editrz: d => editRezept(byId('rezepte', d.id)),
+  addvisit: d => editVisit(null, d.id),
+  editvisit: d => editVisit(byId('besuche', d.id)),
+  editub: d => editUb(byId('unterbrechungen', d.id)),
+  printverlauf: d => printCanvases(renderVerlauf(byId('patienten', d.id))),
+  newber: d => { S.draft = newDraft(d.id); openView({ type: 'bericht' }); },
+  newberSel: () => { const id = $('#berp')?.value; if (id) { S.draft = newDraft(id); openView({ type: 'bericht' }); } },
+  openber: d => { S.draft = JSON.parse(JSON.stringify(byId('berichte', d.id))); openView({ type: 'bericht' }); },
+  chip: d => { const ta = $('#ta-' + d.k), cur = ta.value.trim(); ta.value = d.t === '-' ? '-' : (!cur || cur === '-' ? '' : cur + ' ') + d.t; S.draft.felder[d.k] = ta.value; },
+  clr: d => { const ta = $('#ta-' + d.k); ta.value = ''; S.draft.felder[d.k] = ''; ta.focus(); },
+  saveber: () => { saveDraft(); toast('Bericht gespeichert'); },
+  printber: () => { saveDraft(); printCanvases([renderBericht(berichtData(S.draft), 220)]); },
+  jpgber: () => { saveDraft(); const p = byId('patienten', S.draft.patientId); saveJpegs([renderBericht(berichtData(S.draft), 200)], [`Bericht_${p.kuerzel}_${stamp()}.jpg`]); },
+  delber: () => { if (!confirm('Bericht löschen?')) return; del('berichte', S.draft.id); S.draft = null; S.view = S.view?.prev || null; render(false); },
+  folgerz: d => folgeRezept(d.id),
+  openmon: () => { S.mon = today().slice(0, 7); openView({ type: 'monat' }); },
+  monm: d => { S.mon = ymAdd(S.mon || today().slice(0, 7), Number(d.n)); render(); },
+  monprint: () => printCanvases(renderMonat(S.mon || today().slice(0, 7))),
+  monpdf: async () => { const ym = S.mon || today().slice(0, 7); await deliverPdf(renderMonat(ym), `Uebergabeliste_GKV_${ym}.pdf`, false); },
+  rzabgabe: d => {
+    const r = byId('rezepte', d.id);
+    if (r.abgegebenAm) { if (!confirm(`Abgabe vom ${de(r.abgegebenAm)} rückgängig machen?`)) return; put('rezepte', { ...r, abgegebenAm: null }); render(); return; }
+    const ri = rezeptInfo(r);
+    if (ri.rest > 0 && !confirm(`Rezept ist nicht voll (${ri.used}/${r.einheiten}) – trotzdem als abgeschlossen abgeben?`)) return;
+    put('rezepte', { ...r, abgegebenAm: today(), status: 'abgeschlossen' }); toast('📤 Als abgegeben markiert'); render();
+  },
+  alleab: () => { const l = abgabeOffen(); if (!confirm(`${l.length} Rezept(e) heute als abgegeben markieren?`)) return; for (const r of l) put('rezepte', { ...r, abgegebenAm: today(), status: 'abgeschlossen' }); render(); },
+  newre: d => { S.rdraft = newRechnung(d.id); openView({ type: 'rechnung' }); },
+  openre: d => { S.rdraft = JSON.parse(JSON.stringify(byId('rechnungen', d.id))); openView({ type: 'rechnung' }); },
+  rereload: () => { const r = byId('rezepte', S.rdraft.rezeptId), p = byId('patienten', S.rdraft.patientId); if (!r) return toast('Rezept nicht gefunden'); const n = newRechnung(r.id); Object.assign(S.rdraft, { termine: n.termine, pos: rechnungPositionen(r, p), einleitung: n.einleitung }); render(); toast('Aus Quittierung neu geladen'); },
+  rpadd: () => { S.rdraft.pos.push({ anzahl: 1, text: '', preis: 0 }); render(); },
+  rpdel: d => { S.rdraft.pos.splice(Number(d.i), 1); render(); },
+  resave: () => { saveRechnung(); toast(`Rechnung ${S.rdraft.nr} gespeichert`); render(); },
+  repdf: async () => { const rc = saveRechnung(), p = byId('patienten', rc.patientId); await deliverPdf([renderRechnung(rc, 200)], `Rechnung_${rc.nr}_${p?.kuerzel || ''}.pdf`, false); render(); },
+  reprint: d => { const rc = saveRechnung(), c = renderRechnung(rc, 220); printCanvases(Array(Number(d.n)).fill(c)); render(); },
+  repaid: () => { const d = S.rdraft; d.status = d.status === 'bezahlt' ? 'offen' : 'bezahlt'; d.bezahltAm = d.status === 'bezahlt' ? today() : null; saveRechnung(); render(); },
+  redel: () => { if (!confirm(`Rechnung ${S.rdraft.nr} löschen?`)) return; const r = byId('rezepte', S.rdraft.rezeptId); if (r?.rechnungId === S.rdraft.id) put('rezepte', { ...r, rechnungId: '' }); del('rechnungen', S.rdraft.id); S.rdraft = null; S.view = S.view?.prev || null; render(false); },
+  zztoggle: d => { const r = byId('rezepte', d.id); put('rezepte', { ...r, zz: r.zz === 'kassiert' ? 'offen' : 'kassiert' }); render(); },
+  vertrag: d => editVertrag(byId('patienten', d.id)),
+  vertragdoc: d => editVertragDoc(byId('patienten', d.id)),
+  vpdf: async d => { const p = byId('patienten', d.id); await deliverPdf([renderVertrag(p, 200)], `Vertrag_${p.kuerzel}_${stamp()}.pdf`, false); },
+  vprint: d => { const c = renderVertrag(byId('patienten', d.id), 220); printCanvases([c, c]); },
+  qliste: async d => { const r = byId('rezepte', d.id), p = byId('patienten', r.patientId); await deliverPdf([renderQuittung(r, 200)], `Quittungsliste_${p.kuerzel}_${stamp()}.pdf`, false); },
+  newls: () => editLs(null), editls: d => editLs(byId('leistungen', d.id)),
+  hpround: () => { if (!confirm('Alle HP-Preise auf 1,3 × GKV (heute) auf ganze Euro runden?')) return; for (const l of live('leistungen')) put('leistungen', { ...l, hp: Math.round(gkvAm(l, today()) * 1.3) }); render(); },
+  preiseset: () => openForm({ title: 'Steigerung & Zuzahlung', obj: DB.settings, fields: [
+    { k: 'steigAb', l: 'GKV-Preissteigerung gilt ab', t: 'date' }, { k: 'steigProz', l: 'Steigerung in %', t: 'number' },
+    { k: 'provision', l: 'Dein Anteil am Netto der Praxis (%)', t: 'number' }, { k: 'auszahlungMonate', l: 'Auszahlung nach … Monaten', t: 'number' }, { k: 'opticaProz', l: 'Optica-Gebühr (% vom Kassenanteil)', t: 'number' },
+    { k: 'zzFixAlt', l: 'Zuzahlung je Verordnung bisher (€)', t: 'number' }, { k: 'zzAb', l: 'Neue Zuzahlung für Verordnungen ab', t: 'date' }, { k: 'zzFixNeu', l: 'Zuzahlung je Verordnung neu (€)', t: 'number' }],
+    onSave: v => setSettings(v) }),
+  vall: () => { S.vAll = true; render(); },
+  faxpdf: async d => {
+    const r = faxPages(); if (!r) return;
+    const cs = [renderBrief(r.brief, 200), ...r.ber.map(b => renderBericht(berichtData(b), 200))];
+    const name = `Fax_${stamp()}_${(r.a?.name || 'Arzt').split(' ').pop()}_${cs.length}S.pdf`;
+    await deliverPdf(cs, name, !!d.share);
+    if (!d.share) { if (r.a?.fax) { try { await navigator.clipboard.writeText(r.a.fax.replace(/[^\d+]/g, '')); } catch {} } toast(`📄 ${name} gespeichert${r.a?.fax ? ` · Faxnummer ${r.a.fax} ist kopiert` : ''} – jetzt beim Online-Fax hochladen`, 6000); }
+  },
+  pdfber: async () => { const b = saveDraft(), p = byId('patienten', b.patientId); await deliverPdf([renderBericht(berichtData(b), 200)], `Bericht_${p.kuerzel}_${stamp()}.pdf`, false); },
+  mvvisit: d => {
+    const v = byId('besuche', d.id), r = byId('rezepte', d.to), ri = rezeptInfo(r);
+    if (ri.used >= Number(r.einheiten) && !confirm(`Das Rezept vom ${de(r.datum)} ist schon voll (${ri.used}/${r.einheiten}). Trotzdem zuordnen?`)) return;
+    put('besuche', { ...v, rezeptId: r.id }); toast(`${de(v.datum)} → Rezept vom ${de(r.datum)}`); render();
+  },
+  reassign: d => { const n = reassign(d.id); toast(n ? `${n} Termin(e) neu zugeordnet ✓` : 'Alles war schon richtig zugeordnet'); render(); },
+  multivisit: d => {
+    const p = byId('patienten', d.id);
+    openForm({ title: `${p.kuerzel}: Termine eintragen`, saveLabel: 'Eintragen', obj: { txt: '', zuordnen: true }, fields: [
+      { k: 'html', t: 'html', html: '<div class="mut" style="margin-bottom:8px">Daten von der Karteikarte abtippen, getrennt durch Leerzeichen, Komma oder neue Zeile – z. B. <b>21.8 25.8 28.8 4.9 29.9 2.10</b>. Ohne Jahr nimmt die App das aktuelle Jahr (oder das Vorjahr, falls das Datum sonst in der Zukunft läge). Alle werden als „behandelt“ eingetragen.</div>' },
+      { k: 'txt', l: 'Behandlungstage', t: 'textarea', req: 1 },
+      { k: 'hist', l: 'Alte Behandlungen ohne Rezept (nur für Statistik, keine Abrechnung)', t: 'check' },
+      { k: 'zuordnen', l: 'Sonst: automatisch den Rezepten zuordnen (der Reihe nach auffüllen)', t: 'check' }],
+      onSave: v => {
+        const ds = parseDates(v.txt); if (!ds.length) { toast('Keine Daten erkannt'); return false; }
+        const have = new Set(live('besuche').filter(x => x.patientId === p.id).map(x => x.datum)); let n = 0;
+        for (const dt of ds) { if (have.has(dt)) continue; put('besuche', { patientId: p.id, datum: dt, status: 'da', rezeptId: '', massnahmen: [...(p.plan || [])], notiz: '', ...(v.hist ? { hist: true } : {}) }); have.add(dt); n++; }
+        if (v.zuordnen && !v.hist) reassign(p.id);
+        toast(`${n} Termine eingetragen${ds.length - n ? ` · ${ds.length - n} gab es schon` : ''}`, 4000);
+      } });
+  },
+  blockadd: d => {
+    const b = byId('bloecke', d.b), e = byId('einrichtungen', b.einrichtungId), inB = new Set(blockPatients(b).map(p => p.id));
+    const cand = live('patienten').filter(p => p.status === 'aktiv' && !inB.has(p.id))
+      .sort((x, y) => (x.einrichtungId === b.einrichtungId ? 0 : 1) - (y.einrichtungId === b.einrichtungId ? 0 : 1) || String(x.kuerzel).localeCompare(y.kuerzel));
+    openForm({ title: `${WTAG[b.tag % 7]} ${b.start} · ${e?.name || ''}`, saveLabel: 'Hinzufügen', obj: { sel: [] }, fields: [
+      { k: 'html', t: 'html', html: `<div class="mut" style="margin-bottom:8px">Die Patienten stehen ab jetzt <b>jeden ${WTAG[b.tag % 7]}</b> in diesem Block – in der Reihenfolge, die du mit „↕ Reihenfolge“ festlegst.</div><button type="button" class="btn sm" data-a="blocknew" data-b="${b.id}" style="margin-bottom:10px">+ Neuen Patienten anlegen</button>` },
+      { k: 'sel', l: 'Vorhandene Patienten', t: 'checks', o: cand.map(p => [p.id, `${p.kuerzel}${S.names && p.name ? ' – ' + pName(p) : ''}${p.einrichtungId !== b.einrichtungId ? ' (' + (byId('einrichtungen', p.einrichtungId)?.name || '?') + ')' : ''}`]) }],
+      onSave: v => {
+        const ord = blockPatients(b).map(p => p.id);
+        for (const id of v.sel) { const p = byId('patienten', id); put('patienten', { ...p, bloecke: [...new Set([...(p.bloecke || []), b.id])] }); ord.push(id); }
+        put('bloecke', { ...b, order: ord }); if (v.sel.length) toast(`${v.sel.length} Patient(en) hinzugefügt`);
+      } });
+  },
+  blocknew: d => {
+    const b = byId('bloecke', d.b), e = byId('einrichtungen', b.einrichtungId);
+    const ber = e?.bereiche.find(x => b.label && b.label.includes(x.name)) || e?.bereiche[0];
+    S.modal = null; editPatient(null, { einrichtungId: b.einrichtungId, bereichId: ber?.id || '', bloecke: [b.id] });
+  },
+  rmblock: d => {
+    const p = byId('patienten', d.id), b = byId('bloecke', d.b);
+    if (!confirm(`${p.kuerzel} aus „${TAGE[b.tag]} ${b.start}“ entfernen? (Patient und Daten bleiben erhalten)`)) return;
+    put('patienten', { ...p, bloecke: (p.bloecke || []).filter(x => x !== b.id) }); render();
+  },
+  alleda: d => {
+    const b = byId('bloecke', d.b), dt = S.date || today(), vis = live('besuche').filter(v => v.datum === dt);
+    const todo = blockPatients(b).filter(p => !openUb(p.id, dt) && !vis.some(v => v.patientId === p.id && v.status));
+    if (!todo.length) return toast('Alle sind schon quittiert');
+    if (dt > today()) return toast(`Der ${de(dt)} liegt in der Zukunft – „Alle = Da“ geht nur bis heute.`);
+    if (!confirm(`${todo.length} noch offene Patient(en) in diesem Block als „Da“ quittieren?`)) return;
+    let ok = 0; const skip = [];
+    for (const p of todo) {
+      const r = pickRezept(p, dt); if (!r || rezeptFehler(r, dt)) { skip.push(p.kuerzel); continue; }
+      const ex = vis.find(v => v.patientId === p.id);
+      put('besuche', { ...(ex || {}), patientId: p.id, datum: dt, status: 'da', rezeptId: r.id, massnahmen: [...(p.plan || [])], notiz: ex?.notiz || '' }); ok++;
+    }
+    render(); toast(`${ok} quittiert ✓${skip.length ? ` · nicht quittiert (Rezept prüfen): ${skip.join(', ')}` : ''}`, 5000);
+  },
+  ovmonth: d => { S.ov.month = ymAdd(S.ov.month, Number(d.n)); render(); },
+  ovmode: d => { S.ov.mode = d.k; render(); },
+  rzdates: d => {
+    const r = byId('rezepte', d.id), p = byId('patienten', r.patientId), ri = rezeptInfo(r);
+    openForm({ title: `${p.kuerzel} · ${r.heilmittel} VO ${de(r.datum)}`, saveLabel: 'Schließen', obj: {}, fields: [{ k: 'html', t: 'html', html:
+      `<div class="mut">${esc(rzKurz(r))} · ${ri.used}/${r.einheiten} behandelt${ri.rest > 0 ? ` · voraussichtlich fertig ${de(ri.bisVor)}` : ' · vollständig ✓'}</div>${rzDatesHTML(r)}
+       <div class="row" style="margin:12px 0"><button type="button" class="btn sm" data-a="rzcopy" data-id="${r.id}">📋 Kopieren</button><button type="button" class="btn sm" data-a="rzprint" data-id="${r.id}">🖨 Drucken</button></div>` }], onSave: () => {} });
+  },
+  rzcopy: d => copyText(rzText(byId('rezepte', d.id)), 'Behandlungstage kopiert ✓'),
+  rzprint: d => { const r = byId('rezepte', d.id); printCanvases(renderNachweis([r], byId('patienten', r.patientId)?.kuerzel || '')); },
+  rzdone: d => { const r = byId('rezepte', d.id); put('rezepte', { ...r, status: 'abgeschlossen' }); toast('Rezept abgeschlossen'); render(); },
+  ovprint: () => { const [a, z] = ovRange(), rs = ovRezepte(a, z); if (!rs.length) return toast('Keine Rezepte im Zeitraum'); printCanvases(renderNachweis(rs, `${de(a, 1)} – ${de(z, 1)}${S.ov.eid ? ' · ' + byId('einrichtungen', S.ov.eid)?.name : ''}`)); },
+  ovcopy: () => { const [a, z] = ovRange(); copyText(ovRezepte(a, z).map(rzText).join('\n\n'), 'Alle Rezepte kopiert ✓'); },
+  drz: () => { draftFromRezept(); render(); toast('Zeitraum aus Quittierung übernommen'); },
+  tofax: () => {
+    const b = saveDraft(), pid = b.patientId;
+    S.fax = faxInit(b.arztId || undefined);
+    const p = byId('patienten', pid), r = currentRezept(p);
+    S.fax.sel[pid] = { ...(S.fax.sel[pid] || { wunsch: r ? rzWunsch(r) : '12x KG mit Hausbesuch' }), req: !hasNewer(p, r), ber: true };
+    openView({ type: 'fax' });
+  },
+  faxtext: () => {
+    const r = faxPages(); if (!r) return; const f = r.brief;
+    const t = [f.anrede, '', ...f.absaetze, '', ...f.listen.filter(l => l.items.length).flatMap(l => [l.titel, ...l.items.map(i => '- ' + i), '']), ...f.schluss, '', 'Mit freundlichen Grüßen,', '', ...f.unterschrift, f.anlagen ? '\n' + f.anlagen : ''].join('\n');
+    copyText(t, 'Anschreiben kopiert – in der FRITZ!Box ins Textfeld einfügen');
+  },
+  newfax: () => { S.fax = faxInit(); openView({ type: 'fax' }); },
+  faxprint: () => { const r = faxPages(); if (r) printCanvases([renderBrief(r.brief, 220), ...r.ber.map(b => renderBericht(berichtData(b), 220))]); },
+  faxjpg: () => {
+    const r = faxPages(); if (!r) return;
+    const cs = [renderBrief(r.brief, 200), ...r.ber.map(b => renderBericht(berichtData(b), 200))];
+    const arzt = (r.a?.name || 'Arzt').split(' ').pop();
+    saveJpegs(cs, cs.map((c, i) => `Fax_${stamp()}_${arzt}_${pad(i + 1)}_${i === 0 ? 'Anschreiben' : 'Bericht_' + byId('patienten', r.ber[i - 1].patientId)?.kuerzel}.jpg`));
+    if (cs.length > 1) toast(`${cs.length} Seiten werden gespeichert – Browser fragt evtl., ob mehrere Downloads erlaubt sind.`, 4000);
+  },
+  sub: d => d.k === 'praxis' ? editPraxis() : openView({ type: 'sub', k: d.k }),
+  exp: () => exportSync(false), expshare: () => exportSync(true),
+  newblock: () => editBlock(null), editblock: d => editBlock(byId('bloecke', d.id)),
+  newein: () => editEin(null), editein: d => editEin(byId('einrichtungen', d.id)),
+  newarzt: () => editArzt(null), editarzt: d => editArzt(byId('aerzte', d.id)),
+  newmn: () => editMn(null), editmn: d => editMn(byId('massnahmen', d.id)),
+  newbs: () => editBs(null), editbs: d => editBs(byId('bausteine', d.id)),
+  pwchange: () => openForm({ title: 'Passwort ändern', obj: {}, saveLabel: 'Ändern', fields: [{ k: 'alt', l: 'Aktuelles Passwort', t: 'password', req: 1 }, { k: 'neu', l: 'Neues Passwort (mind. 8 Zeichen)', t: 'password', req: 1 }, { k: 'neu2', l: 'Neues Passwort wiederholen', t: 'password', req: 1 }],
+    onSave: v => { (async () => { try { await rawFromPw(v.alt); } catch { return toast('Aktuelles Passwort ist falsch'); } if (v.neu.length < 8 || v.neu !== v.neu2) return toast('Neue Passwörter stimmen nicht überein oder sind zu kurz'); await setPassword(v.neu); toast('Passwort geändert. Tipp: Danach eine neue Sync-Datei erstellen.'); })(); } }),
+  newrec: async () => { if (!confirm('Neuen Notfall-Schlüssel erzeugen? Der bisherige wird ungültig.')) return; S.recCode = await newRecovery(); S.lock = 'showcode'; render(); },
+  autolock: () => { const m = prompt('Auto-Sperre nach wie vielen Minuten ohne Bedienung? (5–240)', DB.settings.autolock || 15); const n = Number(m); if (n >= 5 && n <= 240) { setSettings({ autolock: n }); render(); } },
+  testadd: () => { addTestData(); toast('Testdaten angelegt – schau unter „Heute“ oder „Patienten“'); render(); },
+  testdel: () => { if (confirm('Alle Testdaten entfernen?')) { removeTestData(); toast('Testdaten entfernt'); render(); } },
+  wipe: async () => { if (prompt('Wirklich ALLE Daten auf diesem Gerät löschen? Zum Bestätigen LÖSCHEN eintippen.') !== 'LÖSCHEN') return; clearTimeout(saveT); saveT = null; DB = null; VAULT = null; await idbClear(); location.reload(); },
+  modalclose: () => { S.modal = null; render(); },
+  modalbg: (d, el, e) => { if (e.target === el) { S.modal = null; render(); } },
+  modaldel: () => { const r = S.modal.onDelete(); if (r !== false) { S.modal = null; render(false); } },
+};
+const IN = {
+  q: el => { S.q = el.value; $('#plist').innerHTML = plistHTML(); },
+  dset: el => { S.draft[el.dataset.k] = el.value; },
+  dfeld: el => { S.draft.felder[el.dataset.k] = el.value; },
+  faxw: el => { S.fax.sel[el.dataset.id].wunsch = el.value; },
+  rset: el => { S.rdraft[el.dataset.k] = el.value; },
+  rpos: el => { const ps = S.rdraft.pos[Number(el.dataset.i)]; ps[el.dataset.k] = el.type === 'number' ? Number(el.value) : el.value; const s = $('#resum'); if (s) s.textContent = eur(reSumme(S.rdraft)); },
+};
+const CH = {
+  dset: el => {
+    const k = el.dataset.k; S.draft[k] = el.value;
+    if (k === 'rezeptId') draftFromRezept();
+    if (k === 'modus' || k === 'rezeptId') render();
+  },
+  ovset: el => { const k = el.dataset.k; S.ov[k] = el.type === 'checkbox' ? el.checked : k === 'months' ? Number(el.value) : el.value; render(); },
+  faxarzt: el => { S.fax = faxInit(el.value); render(); },
+  faxset: el => { S.fax[el.dataset.k] = el.type === 'checkbox' ? el.checked : el.value; },
+  faxp: el => { S.fax.sel[el.dataset.id][el.dataset.k] = el.checked; render(); },
+  imp: async el => { const f = el.files[0]; el.value = ''; if (f) await importSync(f); },
+};
+const FORMS = {
+  modal: f => { const m = S.modal; const r = m.onSave(readForm(f)); if (r === false) { render(); return; } if (S.modal === m) S.modal = null; render(); },
+  setup: async f => {
+    const v = readForm(f); if (v.pw.length < 8) return toast('Mindestens 8 Zeichen'); if (v.pw !== v.pw2) return toast('Passwörter stimmen nicht überein');
+    S.busy = true; render(); try { S.recCode = await createVault(v.pw); S.lock = 'showcode'; } finally { S.busy = false; } render();
+  },
+  setupimport: async f => {
+    const file = f.elements.file.files[0], pw = f.elements.pw.value; if (!file) return;
+    S.busy = true; render();
+    try { const v = JSON.parse(await file.text()); if (v.format !== 'hjp-vault') throw new Error('format'); const raw = await rawFromPw(pw, v); VAULT = { ...v, lastExport: null }; await openWith(raw); await persist(); toast('Daten übernommen ✓'); }
+    catch (e) { VAULT = null; toast(e.message === 'format' ? 'Das ist keine Sync-Datei dieser App' : 'Passwort falsch oder Datei beschädigt'); }
+    finally { S.busy = false; } render(false);
+  },
+  unlock: async f => {
+    const pw = f.elements.pw.value; S.busy = true; render();
+    try { await openWith(await rawFromPw(pw)); } catch { toast('Passwort falsch'); } finally { S.busy = false; } render(false);
+  },
+  recover: async f => {
+    const v = readForm(f); if (v.pw.length < 8 || v.pw !== v.pw2) return toast('Passwörter stimmen nicht überein oder sind zu kurz');
+    S.busy = true; render();
+    try { await openWith(await rawFromRec(v.code)); await setPassword(v.pw); S.lock = null; toast('Neues Passwort gesetzt ✓'); } catch { toast('Notfall-Schlüssel ist falsch'); } finally { S.busy = false; } render(false);
+  },
+};
+document.addEventListener('click', e => { const el = e.target.closest('[data-a]'); if (!el) return; const fn = A[el.dataset.a]; if (fn) fn(el.dataset, el, e); });
+document.addEventListener('input', e => { const el = e.target.closest('[data-in]'); if (el && IN[el.dataset.in]) IN[el.dataset.in](el); });
+document.addEventListener('change', e => { const el = e.target.closest('[data-ch]'); if (el && CH[el.dataset.ch]) CH[el.dataset.ch](el); });
+document.addEventListener('submit', e => { const f = e.target; if (f.dataset.f && FORMS[f.dataset.f]) { e.preventDefault(); FORMS[f.dataset.f](f); } });
+
+/* ---------- Sync-Datei ---------- */
+async function exportSync(share) {
+  await flush(); await persist();
+  const d = new Date(), name = `praxis-sync_${today()}_${pad(d.getHours())}${pad(d.getMinutes())}.json`;
+  const blob = new Blob([JSON.stringify({ ...VAULT, lastExport: undefined })], { type: 'application/json' });
+  try {
+    if (share) { const file = new File([blob], name, { type: 'application/json' }); if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: 'Praxis-Sync' }); else dl(blob, name); }
+    else dl(blob, name);
+    VAULT.lastExport = now(); await idbPut(VAULT); toast('Sync-Datei erstellt ✓'); render();
+  } catch (e) { if (e.name !== 'AbortError') toast('Teilen fehlgeschlagen – nutze „Sync-Datei speichern“'); }
+}
+function importPreset(o) {
+  let n = 0;
+  for (const c of ['einrichtungen', 'bloecke', 'aerzte', 'bausteine', 'massnahmen', 'leistungen']) for (const x of (o[c] || [])) { put(c, { ...x }); n++; }
+  DB.einrichtungen.sort((x, y) => (x.typ === 'hb') - (y.typ === 'hb')); // Hausbesuche ans Ende
+  if (o.settings) setSettings(o.settings);
+  return n;
+}
+async function importSync(file) {
+  await flush();
+  let v; try { v = JSON.parse(await file.text()); } catch { return toast('Keine gültige Sync-Datei'); }
+  if (v.format === 'hjp-preset') { const n = importPreset(v); toast(`Startdaten übernommen ✓ (${n} Einträge + Praxisdaten)`); render(); return; }
+  if (v.format !== 'hjp-vault' || !v.data) return toast('Keine gültige Sync-Datei');
+  let other;
+  try { other = JSON.parse(td.decode(await aesDec(DK, v.data))); }
+  catch {
+    const pw = prompt('Diese Datei wurde mit einem anderen Schlüssel erstellt. Passwort dieser Datei:'); if (!pw) return;
+    try { other = JSON.parse(td.decode(await aesDec(await importDK(await rawFromPw(pw, v)), v.data))); } catch { return toast('Passwort falsch'); }
+  }
+  const { db, s } = mergeDB(DB, migrate(other)); DB = db; await persist();
+  toast(`Sync ✓ ${s.neu} neu, ${s.akt} aktualisiert`); render();
+}
+
+/* ---------- Auto-Sperre & Start ---------- */
+let lastAct = Date.now();
+['click', 'keydown', 'touchstart'].forEach(ev => addEventListener(ev, () => { lastAct = Date.now(); }, { passive: true }));
+setInterval(() => { if (DB && S.lock !== 'showcode' && Date.now() - lastAct > (DB.settings.autolock || 15) * 60000) lock(); }, 30000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); });
+addEventListener('pagehide', () => flush());
+addEventListener('error', e => toast('Fehler: ' + (e.message || e), 6000));
+addEventListener('unhandledrejection', e => toast('Fehler: ' + (e.reason?.message || e.reason), 6000));
+
+function pwaInit() {
+  if (location.protocol === 'https:' || location.hostname === 'localhost') {
+    const l = document.createElement('link'); l.rel = 'manifest'; l.href = 'manifest.webmanifest'; document.head.appendChild(l);
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+  try { const last = localStorage.getItem('hjp-version'); if (last && last !== APP_VERSION) setTimeout(() => toast(`✨ Aktualisiert auf Version ${APP_VERSION} – deine Daten sind unverändert.`, 5000), 800); localStorage.setItem('hjp-version', APP_VERSION); } catch {}
+}
+(async function init() {
+  pwaInit();
+  try { VAULT = await idbGet(); } catch (e) { $('#root').innerHTML = '<div class="lock card">Speicher nicht verfügbar. Bitte Chrome oder Edge verwenden (kein privates Fenster).</div>'; return; }
+  try { await navigator.storage?.persist?.(); } catch {}
+  render();
+})();
+</script>
+</body>
+</html>
