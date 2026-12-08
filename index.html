@@ -112,7 +112,7 @@ table.vl td{border-bottom:1px solid var(--line);padding:6px 4px;vertical-align:t
    Aufbau: Hilfsfunktionen → Verschlüsselung/Speicher → Datenmodell →
            Fachlogik (Rezepte, Tour) → Druck/Fax → Ansichten → Aktionen
    ========================================================================= */
-const APP_VERSION = '0.10.1';
+const APP_VERSION = '0.10.2';
 const SCHEMA = 2;
 
 /* ---------- Hilfsfunktionen ---------- */
@@ -379,6 +379,7 @@ function rezeptAbrechnung(r) { // tatsächlich behandelte Einheiten
   const exText = [r.blanko && da.length ? 'PD' : '', r.bericht ? 'Bericht' : ''].filter(Boolean).join(' + ');
   return { n: da.length, hmS: r2(hmS), hbS: r2(hbS), exS: r2(exS), exText, gesamt, zz, kasse: r2(gesamt - zz), befreit: !!p.zzBefreit, hbText: hb?.kurz || '' };
 }
+const reAdr = p => String(p?.reEmpf || '').split('\n').map(x => x.trim()).filter(Boolean).join(', ');
 function monatsAbschluss(ym) {
   const st = DB.settings;
   const rows = live('rezepte').filter(r => r.abgegebenAm && r.abgegebenAm.slice(0, 7) === ym && isGKV(r))
@@ -949,7 +950,7 @@ function patientHTML(id) {
     ${(p.aufnahme || []).length < AUFNAHME.length && byId('einrichtungen', p.einrichtungId)?.typ === 'heim' ? `<div class="mut" style="margin-top:4px">Aufnahme-Check ${(p.aufnahme || []).length}/${AUFNAHME.length} (✎ Bearbeiten)</div>` : ''}
     ${p.vertrag ? `<div class="mut">📝 Vertrag vom ${de(p.vertrag.datum, 1)} · ${esc(vertragArtText(p.vertrag.art))}</div>` : ''}
     <div style="margin-top:6px"><span class="badge">${esc(p.kostentraeger || 'GKV')}</span>${p.status !== 'aktiv' ? `<span class="badge b-warn">${esc(p.status)}</span>` : ''}<span class="badge ${p.sturz === 'hoch' ? 'b-bad' : p.sturz === 'mittel' ? 'b-warn' : 'b-ok'}">Sturz: ${esc(p.sturz || '–')}</span>${p.hilfsmittel ? `<span class="badge">${esc(p.hilfsmittel)}</span>` : ''}</div>
-    <table class="vl" style="margin-top:8px"><tr><td class="mut">Arzt</td><td>${esc(a?.name || '–')}</td></tr><tr><td class="mut">Behandlungsplan</td><td>${esc(plan || '–')}</td></tr><tr><td class="mut">Tourplätze</td><td>${esc(bl || '–')} · ${p.minuten || 20} Min.</td></tr>${p.notiz ? `<tr><td class="mut">Notiz</td><td>${esc(p.notiz)}</td></tr>` : ''}</table></div>
+    <table class="vl" style="margin-top:8px">${reAdr(p) ? `<tr><td class="mut">Rechnung an</td><td>${esc(reAdr(p))}</td></tr>` : ''}<tr><td class="mut">Arzt</td><td>${esc(a?.name || '–')}</td></tr><tr><td class="mut">Behandlungsplan</td><td>${esc(plan || '–')}</td></tr><tr><td class="mut">Tourplätze</td><td>${esc(bl || '–')} · ${p.minuten || 20} Min.</td></tr>${p.notiz ? `<tr><td class="mut">Notiz</td><td>${esc(p.notiz)}</td></tr>` : ''}</table></div>
   <div class="card"><div class="row"><h3 class="grow">Rezepte &amp; Behandlungstage</h3>${rz.length ? `<button class="btn sm pri" data-a="folgerz" data-id="${id}">⚡ Folgerezept</button>` : ''}<button class="btn sm${rz.length ? '' : ' pri'}" data-a="newrz" data-id="${id}">+ Rezept</button></div>
     ${rezeptKarteHTML(id)}</div>
   <div class="card"><div class="row"><h3 class="grow">Berichte</h3><button class="btn sm pri" data-a="newber" data-id="${id}">+ Therapiebericht</button></div>
@@ -980,7 +981,7 @@ function patientFields(p) {
     { k: 'html', t: 'html', html: '<h3 style="margin-top:14px">Abrechnung</h3>' },
     { k: 'anrede', l: 'Anrede (für Rechnung)', t: 'select', o: [['', '–'], ['Frau', 'Frau'], ['Herr', 'Herr']] },
     { k: 'strasse', l: 'Straße + Nr.' }, { k: 'plzort', l: 'PLZ + Ort' },
-    { k: 'reEmpf', l: 'Abweichender Rechnungsempfänger (z. B. Betreuer, Angehörige) – Name / Straße / PLZ Ort je Zeile', t: 'textarea' },
+    { k: 'reEmpf', l: 'Ergänzende Rechnungsadresse (z. B. Angehörige, Betreuer) – Name / Straße / PLZ Ort je Zeile. Erscheint auf der Übergabeliste (Zuzahlung) und auf Privatrechnungen.', t: 'textarea', ph: 'Anna Muster (Tochter)\nMusterweg 5\n29683 Bad Fallingbostel' },
     { k: 'tarif', l: 'Preise', t: 'select', o: TARIFE }, { k: 'faktor', l: 'Faktor (nur bei „GKV × Faktor“, z. B. 1,3)', t: 'number' },
     { k: 'zzBefreit', l: 'GKV: von der Zuzahlung befreit', t: 'check' },
     { k: 'status', l: 'Status', t: 'select', o: [['aktiv', 'aktiv'], ['warteliste', 'Warteliste'], ['pausiert', 'pausiert'], ['archiv', 'archiviert']], d: 'aktiv' },
@@ -1249,7 +1250,7 @@ function monatHTML() {
     <div class="row" style="margin-top:10px"><button class="btn pri" data-a="monprint">🖨 Übergabeliste</button><button class="btn" data-a="monpdf">📄 PDF</button><button class="btn sm" data-a="preiseset">⚙ % ändern</button></div></div>
   ${off.length ? `<div class="card"><div class="row"><h3 class="grow" style="margin:0">Fertig, noch nicht abgegeben · ${off.length}</h3><button class="btn sm pri" data-a="alleab">📤 Alle heute abgeben</button></div>
     ${off.map(r => { const p = byId('patienten', r.patientId), a = rezeptAbrechnung(r); return `<div class="li"><div class="grow">${pLabel(p)}<br><span class="mut">${esc(rzKurz(r))} · ${a.n}x · ${eur(a.gesamt)} €</span></div><button class="btn sm" data-a="rzabgabe" data-id="${r.id}">📤</button></div>`; }).join('')}</div>` : ''}
-  <div class="card"><h3>Rezepte ${ymLabel(ym)}</h3>${m.rows.map(({ r, p, a }) => `<div class="li"><div class="grow">${pLabel(p)}<br><span class="mut">VO ${de(r.datum)} · ${esc(r.heilmittel)} ${a.n}x${a.hbText ? ' + ' + esc(a.hbText) : ''}${a.exText ? ' + ' + esc(a.exText) : ''} · abgegeben ${de(r.abgegebenAm)}</span></div>
+  <div class="card"><h3>Rezepte ${ymLabel(ym)}</h3>${m.rows.map(({ r, p, a }) => `<div class="li"><div class="grow">${pLabel(p)}<br><span class="mut">VO ${de(r.datum)} · ${esc(r.heilmittel)} ${a.n}x${a.hbText ? ' + ' + esc(a.hbText) : ''}${a.exText ? ' + ' + esc(a.exText) : ''} · abgegeben ${de(r.abgegebenAm)}</span>${reAdr(p) && !a.befreit ? `<br><span class="badge b-blue" style="white-space:normal">↳ Rechnung an: ${esc(reAdr(p))}</span>` : ''}</div>
     <div style="text-align:right;font-size:14px"><b>${eur(a.gesamt)} €</b><br><span class="mut">ZZ ${a.befreit ? 'befreit' : eur(a.zz)}</span></div><button class="btn sm" data-a="rzabgabe" data-id="${r.id}" title="Abgabe rückgängig">↩</button></div>`).join('') || '<div class="mut">In diesem Monat noch nichts abgegeben.</div>'}</div>
   <p class="mut">Preise je Behandlungstag (ab ${de(st.steigAb, 1)} mit +${eur(st.steigProz)} %), Zuzahlung je Einheit gerundet + ${eur(st.zzFixAlt)} € bzw. ${eur(st.zzFixNeu)} € je VO. Bitte mit der ersten echten Praxisabrechnung gegenprüfen.</p>`;
 }
@@ -1268,11 +1269,18 @@ function renderMonat(ym) {
     C(String(i + 1), 'nr'); C(`${p.name || p.kuerzel || ''}${p.vorname ? ', ' + p.vorname : ''}`.slice(0, 32), 'pat'); C(de(p.geb), 'geb'); C(de(r.datum), 'vo');
     C(`${r.heilmittel}${a.hbText ? ' + HB' : ''}${r.blanko ? ' + PD' : ''}${r.bericht ? ' + Ber.' : ''}`, 'hm'); C(String(a.n), 'anz', 'right'); C(eur(a.gesamt), 'ges', 'right'); C(a.befreit ? 'befr.' : eur(a.zz), 'zz', 'right'); C(eur(a.kasse), 'ka', 'right');
     y += lh;
+    if (reAdr(p) && !a.befreit) {
+      const ls = wrapRich(x, [{ t: '↳ Zuzahlungsrechnung an: ', b: 1 }, { t: reAdr(p) }], R - X.pat, 8.5);
+      if (y + ls.length * 4 > 285) head();
+      drawLines(cur.x, ls, X.pat, y - 0.6, 8.5, 4); y += ls.length * 4 + 1.2;
+    }
   });
   if (y > 230) head();
   const x = cur.x; x.beginPath(); x.moveTo(L, y - 3); x.lineTo(R, y - 3); x.stroke(); setF(x, pt, { b: 1 });
   x.fillText('Summe', X.pat, y + 1); x.textAlign = 'right'; x.fillText(String(m.einheiten), X.anz, y + 1); x.fillText(eur(m.G), X.ges, y + 1); x.fillText(eur(m.Z), X.zz, y + 1); x.fillText(eur(m.K), X.ka, y + 1); x.textAlign = 'left';
   y += 14;
+  const nAdr = m.rows.filter(({ p, a }) => reAdr(p) && !a.befreit).length;
+  if (nAdr) { setF(x, 9, { i: 1 }); x.fillText(`Hinweis: Bei ${nAdr} Patient${nAdr > 1 ? 'en' : ''} geht die Zuzahlungsrechnung an eine abweichende Adresse (siehe ↳).`, L, y - 4); y += 4; }
   const S2 = (a, b, bold) => { setF(x, 10.5, { b: bold }); x.fillText(a, L + 60, y); x.textAlign = 'right'; x.fillText(b, R, y); x.textAlign = 'left'; y += 6.2; };
   S2('Gesamtumsatz (100 %)', `${eur(m.G)} €`, 1); S2('davon Zuzahlungen (Rechnung durch Praxis)', `${eur(m.Z)} €`); S2('davon Kassenanteil (→ Optica)', `${eur(m.K)} €`);
   S2(`abzgl. Optica ${eur(st.opticaProz)} % vom Kassenanteil`, `− ${eur(m.optica)} €`); S2('Netto Praxis', `${eur(m.netto)} €`, 1);
