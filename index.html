@@ -130,7 +130,7 @@ table.vl td{border-bottom:1px solid var(--line);padding:6px 4px;vertical-align:t
    Aufbau: Hilfsfunktionen → Verschlüsselung/Speicher → Datenmodell →
            Fachlogik (Rezepte, Tour) → Druck/Fax → Ansichten → Aktionen
    ========================================================================= */
-const APP_VERSION = '0.24.1';
+const APP_VERSION = '0.25.0';
 const SCHEMA = 2;
 
 /* ---------- Hilfsfunktionen ---------- */
@@ -472,7 +472,15 @@ function datenPflege() { // ältere Blanko-Rezepte mit falscher Einheitenzahl re
 }
 function blankoFix(v) { if (v.blanko) { if (!(Number(v.einheiten) >= 18)) v.einheiten = blankoBE(v.diagnose); if (!Number(v.freq)) v.freq = 2; } return v; }
 const MIN_DEF = 15; // Standard-Minuten pro Patient in der Zeitkette
-const FOLGE_AB = 4; // ab 4 offenen Behandlungen Folgerezept anfordern
+const FOLGE_AB = 4;
+/* ---------- Telefonnummern (frei, eine pro Zeile: „PDL 05162 1234“) ---------- */
+function telListe(txt) {
+  return String(txt || '').split('\n').map(l => l.trim()).filter(Boolean).map(l => { const m = l.match(/(\+?\d[\d\s\/\-().]{3,}\d)\s*$/); if (!m) return null;
+    const lab = l.slice(0, m.index).replace(/[:\-–,\s]+$/, '').trim(); return { lab, nr: m[1].trim(), dial: m[1].replace(/[^\d+]/g, '') }; }).filter(Boolean);
+}
+const telLink = (t, kurz) => `<a class="btn sm" href="tel:${t.dial}" style="min-height:30px;padding:2px 10px;text-decoration:none">📞 ${esc(kurz ? (t.lab || t.nr) : (t.lab ? t.lab + ' · ' : '') + t.nr)}</a>`;
+function telBtn(txt, titel) { const L = telListe(txt); if (!L.length) return ''; if (L.length === 1) return telLink(L[0], true);
+  return `<button class="btn sm" data-a="telzeigen" data-t="${esc(titel)}" data-v="${esc(txt)}" style="min-height:30px;padding:2px 10px">📞 ${L.length}</button>`; } // ab 4 offenen Behandlungen Folgerezept anfordern
 /* ---------- Rezeptbedarf je Einrichtung (für Heimleitung / PDL) ---------- */
 function rzBedarf(p) {
   if (p.status !== 'aktiv') return null;
@@ -1092,7 +1100,7 @@ function heuteHTML() {
       rows += rowHTML(p, b, d, v, ub, zeit);
     }
     const over = t - t2m(b.ende), belegt = t - t2m(b.start), dauer = t2m(b.ende) - t2m(b.start);
-    h += `<div class="card"><div class="row"><div class="grow"><b>${esc(b.start)}–${esc(b.ende)}</b> · ${esc(e?.name || '?')} ${kapazitaet(e, b.tag)}${b.label ? ` <span class="mut">(${esc(b.label)})</span>` : ''}</div>${(n => e?.typ !== 'hb' && n ? `<button class="btn sm" data-a="anford" data-e="${e.id}" style="min-height:30px;padding:2px 8px;background:var(--warnbg);border-color:#f5d08a">📋 ${n} Rezept${n > 1 ? 'e' : ''} anfordern</button>` : '')(e ? bedarfListe(e.id).length : 0)}<span class="mut">${ps.length} Pat. · ${belegt}/${dauer} Min.</span></div>
+    h += `<div class="card"><div class="row"><div class="grow"><b>${esc(b.start)}–${esc(b.ende)}</b> · ${esc(e?.name || '?')} ${kapazitaet(e, b.tag)}${b.label ? ` <span class="mut">(${esc(b.label)})</span>` : ''}</div>${(n => e?.typ !== 'hb' && n ? `<button class="btn sm" data-a="anford" data-e="${e.id}" style="min-height:30px;padding:2px 8px;background:var(--warnbg);border-color:#f5d08a">📋 ${n} Rezept${n > 1 ? 'e' : ''} anfordern</button>` : '')(e ? bedarfListe(e.id).length : 0)}${e ? telBtn(e.telefone, e.name) : ''}<span class="mut">${ps.length} Pat. · ${belegt}/${dauer} Min.</span></div>
       ${over > 0 ? `<div class="overflow">⚠ Plan überzieht um ${over} Min.</div>` : ''}
       ${rows || '<div class="mut" style="padding:8px 0">Noch keine Patienten in diesem Block.</div>'}
       <div class="row" style="margin-top:8px;border-top:1px solid var(--line);padding-top:8px"><button class="btn sm" data-a="blockadd" data-b="${b.id}">+ Patient</button>${ps.length ? `<button class="btn sm" data-a="alleda" data-b="${b.id}">✓ Alle offenen = Da</button>` : ''}<span class="grow mut" style="text-align:right">🔁 jeden ${WTAG[b.tag % 7]}</span></div></div>`;
@@ -1109,7 +1117,7 @@ function rowHTML(p, b, d, v, ub, zeit) {
   const extra = (UNT[p.unterschrift] ? `<span class="badge">✍ ${UNT[p.unterschrift]} unterschreibt</span>` : '') + (pdHeute ? '<span class="badge b-blue">🩺 1. Termin: erst PD, dann Behandlung – 2 Zeilen unterschreiben</span>' : '') + (p.iso ? '<span class="badge b-bad">⚠ ISO / infektiös</span>' : '') + (am ? wBadge(am) : '') + (p.sturz === 'hoch' ? '<span class="badge b-bad">Sturz ↑</span>' : '') + (p.hilfsmittel ? `<span class="badge">${esc(p.hilfsmittel)}</span>` : '') + (p.kostentraeger && p.kostentraeger !== 'GKV' ? `<span class="badge b-blue">${esc(p.kostentraeger)}</span>` : '');
   const B = (s, cls, txt, title) => `<button class="${cls}${st === s ? ' on' : ''}" data-a="quit" data-id="${p.id}" data-s="${s}" title="${title}">${txt}</button>`;
   return `<div class="pt${st === 'da' ? ' done' : ''}"><div class="row"><span class="zeit">${zeit}</span><a class="grow" data-a="openp" data-id="${p.id}">${pLabel(p)}</a>
-    ${S.sort ? '' : `<button class="btn sm" data-a="merknew" data-id="${p.id}" data-d="${d}" title="Hinweis für einen Tag (kommt nicht, mitbringen …)">📌</button><button class="btn sm" data-a="note" data-id="${p.id}" title="Notiz für heute">✎${v?.notiz ? ' •' : ''}</button>`}</div>${S.sort ? `<div class="row" style="margin:6px 0 2px;justify-content:flex-end"><span class="mut grow">Dauer:</span><button class="btn sm" data-a="pmin" data-id="${p.id}" data-n="-5" title="5 Minuten weniger">−</button><span class="mut" style="min-width:34px;text-align:center">${Number(p.minuten) || MIN_DEF}′</span><button class="btn sm" data-a="pmin" data-id="${p.id}" data-n="5" title="5 Minuten mehr">+</button><button class="btn sm" data-a="mv" data-b="${b.id}" data-id="${p.id}" data-n="-1">▲</button><button class="btn sm" data-a="mv" data-b="${b.id}" data-id="${p.id}" data-n="1">▼</button><button class="btn sm danger" data-a="rmblock" data-b="${b.id}" data-id="${p.id}" title="Aus diesem Block entfernen">✕</button></div>` : ''}
+    ${S.sort ? '' : `${telBtn(p.telefone, pLabel(p).replace(/<[^>]+>/g, ''))}<button class="btn sm" data-a="merknew" data-id="${p.id}" data-d="${d}" title="Hinweis für einen Tag (kommt nicht, mitbringen …)">📌</button><button class="btn sm" data-a="note" data-id="${p.id}" title="Notiz für heute">✎${v?.notiz ? ' •' : ''}</button>`}</div>${S.sort ? `<div class="row" style="margin:6px 0 2px;justify-content:flex-end"><span class="mut grow">Dauer:</span><button class="btn sm" data-a="pmin" data-id="${p.id}" data-n="-5" title="5 Minuten weniger">−</button><span class="mut" style="min-width:34px;text-align:center">${Number(p.minuten) || MIN_DEF}′</span><button class="btn sm" data-a="pmin" data-id="${p.id}" data-n="5" title="5 Minuten mehr">+</button><button class="btn sm" data-a="mv" data-b="${b.id}" data-id="${p.id}" data-n="-1">▲</button><button class="btn sm" data-a="mv" data-b="${b.id}" data-id="${p.id}" data-n="1">▼</button><button class="btn sm danger" data-a="rmblock" data-b="${b.id}" data-id="${p.id}" title="Aus diesem Block entfernen">✕</button></div>` : ''}
     <div>${badges}${extra}${!r || (ri.folge && !hasNewer(p, r)) ? ` <button class="btn sm" data-a="folgerz" data-id="${p.id}" style="min-height:30px;padding:2px 8px">+ neues Rezept</button>` : ''}</div>${v?.notiz ? `<div class="mut">📝 ${esc(v.notiz)}</div>` : ''}${merkerAm(d, p.id).map(m => merkerHTML(m)).join('')}
     <div class="qbtns">${B('da', 'q-da', '✓ Da', 'Behandelt')}${B('abgesagt', 'q-ab', 'Absage', 'Patient hat abgesagt')}${B('ausfall', 'q-au', 'Ausfall', 'Ausfall wegen Pflege/Krankheit')}
     <button data-a="ub" data-id="${p.id}" data-t="kh" title="Krankenhaus – Unterbrechung beginnt">🏥</button><button data-a="ub" data-id="${p.id}" data-t="pause" title="Therapiepause beginnt">⏸️</button></div></div>`;
@@ -1136,7 +1144,7 @@ function plistHTML() {
     const akt = list.filter(p => p.status === 'aktiv'), sonst = list.length - akt.length;
     const proHaus = e && e.bereiche.length > 1 ? e.bereiche.map(bb => [bb.name, akt.filter(p => p.bereichId === bb.id).length]).filter(x => x[1]).map(([n, c]) => `${esc(n)} <b>${c}</b>`).join(' · ') : '';
     const proTag = e ? [...new Set(live('bloecke').filter(bb => bb.einrichtungId === e.id).map(bb => bb.tag))].sort().map(tg => { const ids = new Set(); live('bloecke').filter(bb => bb.tag === tg && bb.einrichtungId === e.id).forEach(bb => blockPatients(bb).forEach(x => ids.add(x.id))); return `${TAGE[tg]} <b>${ids.size}</b>${e.kapazitaet ? '/' + e.kapazitaet : ''}`; }).join(' · ') : '';
-    h += `<div class="card"><div class="row"><h3 class="grow" style="margin:0">${esc(name)} · ${akt.length} aktiv${sonst ? ` <span class="mut" style="text-transform:none;font-weight:400">(+${sonst} pausiert/Warteliste)</span>` : ''}</h3>${nb ? `<button class="btn sm" data-a="anford" data-e="${e.id}" style="min-height:30px;padding:2px 8px">📋 ${nb} Rezept${nb > 1 ? 'e' : ''} anfordern</button>` : ''}</div>${proHaus || proTag ? `<div class="mut" style="margin:4px 0 6px">${proHaus}${proHaus && proTag ? '<br>' : ''}${proTag ? 'Tour: ' + proTag : ''}</div>` : ''}${list.map(p => {
+    h += `<div class="card"><div class="row">${e ? telBtn(e.telefone, e.name) : ''}<h3 class="grow" style="margin:0">${esc(name)} · ${akt.length} aktiv${sonst ? ` <span class="mut" style="text-transform:none;font-weight:400">(+${sonst} pausiert/Warteliste)</span>` : ''}</h3>${nb ? `<button class="btn sm" data-a="anford" data-e="${e.id}" style="min-height:30px;padding:2px 8px">📋 ${nb} Rezept${nb > 1 ? 'e' : ''} anfordern</button>` : ''}</div>${proHaus || proTag ? `<div class="mut" style="margin:4px 0 6px">${proHaus}${proHaus && proTag ? '<br>' : ''}${proTag ? 'Tour: ' + proTag : ''}</div>` : ''}${list.map(p => {
       const r = currentRezept(p), ri = r ? rezeptInfo(r) : null, ber = e?.bereiche.find(x => x.id === p.bereichId);
       return `<div class="li" data-a="openp" data-id="${p.id}" style="cursor:pointer"><div class="grow">${pLabel(p)} <span class="mut">${esc(ber?.name || '')}${p.zimmer ? ' · Zi. ' + esc(p.zimmer) : ''}</span><br>
         ${p.status !== 'aktiv' ? `<span class="badge b-warn">${p.status === 'pausiert' ? `⏸ pausiert${p.pauseBis ? ' bis ' + de(p.pauseBis) : ''}` : esc(p.status)}</span>` : ''}${p.iso ? '<span class="badge b-bad">ISO</span>' : ''}${(a => a ? wBadge(a) : '')(ampel(p))}${r ? `<span class="badge">${esc(r.heilmittel)} ${ri.used}/${r.einheiten}</span>${ri.w.map(wBadge).join('')}` : '<span class="badge b-bad">kein Rezept</span>'}</div><span class="mut">›</span></div>`;
@@ -1162,7 +1170,7 @@ function patientHTML(id) {
     ${(p.aufnahme || []).length < AUFNAHME.length && byId('einrichtungen', p.einrichtungId)?.typ === 'heim' ? `<div class="mut" style="margin-top:4px">Aufnahme-Check ${(p.aufnahme || []).length}/${AUFNAHME.length} (✎ Bearbeiten)</div>` : ''}
     ${p.vertrag ? `<div class="mut">📝 Vertrag vom ${de(p.vertrag.datum, 1)} · ${esc(vertragArtText(p.vertrag.art))}</div>` : ''}
     <div style="margin-top:6px"><span class="badge">${esc(p.kostentraeger || 'GKV')}</span>${p.status !== 'aktiv' ? `<span class="badge b-warn">${p.status === 'pausiert' ? `⏸ pausiert${p.pauseBis ? ' bis ' + de(p.pauseBis) : ''}` : p.status === 'archiv' ? '🗄 archiviert' : esc(p.status)}</span><button class="btn sm" data-a="preakt" data-id="${p.id}" style="min-height:28px;padding:2px 8px">▶ wieder aufnehmen</button>` : `<button class="btn sm" data-a="pstatus" data-id="${p.id}" style="min-height:28px;padding:2px 8px" title="Aus der Tour nehmen: pausieren oder archivieren">⏸ / 🗄</button>`}<span class="badge ${p.sturz === 'hoch' ? 'b-bad' : p.sturz === 'mittel' ? 'b-warn' : 'b-ok'}">Sturz: ${esc(p.sturz || '–')}</span>${p.hilfsmittel ? `<span class="badge">${esc(p.hilfsmittel)}</span>` : ''}</div>
-    <table class="vl" style="margin-top:8px">${reAdr(p) ? `<tr><td class="mut">Rechnung an</td><td>${esc(reAdr(p))}</td></tr>` : ''}<tr><td class="mut">Arzt</td><td>${esc(a?.name || '–')}</td></tr><tr><td class="mut">Behandlungsplan</td><td>${esc(plan || '–')}</td></tr><tr><td class="mut">Tourplätze</td><td>${esc(bl || '–')} · ${p.minuten || MIN_DEF} Min.</td></tr>${p.notiz ? `<tr><td class="mut">Notiz</td><td>${esc(p.notiz)}</td></tr>` : ''}</table></div>
+    <table class="vl" style="margin-top:8px">${telListe(p.telefone).length ? `<tr><td class="mut">Telefon</td><td style="display:flex;flex-wrap:wrap;gap:6px">${telListe(p.telefone).map(t => telLink(t)).join('')}</td></tr>` : ''}${(e => telListe(e?.telefone).length ? `<tr><td class="mut">${esc(e.name)}</td><td style="display:flex;flex-wrap:wrap;gap:6px">${telListe(e.telefone).map(t => telLink(t)).join('')}</td></tr>` : '')(byId('einrichtungen', p.einrichtungId))}${reAdr(p) ? `<tr><td class="mut">Rechnung an</td><td>${esc(reAdr(p))}</td></tr>` : ''}<tr><td class="mut">Arzt</td><td>${esc(a?.name || '–')}${a?.tel ? ' ' + telBtn(`Praxis ${a.tel}`, a.name) : ''}</td></tr><tr><td class="mut">Behandlungsplan</td><td>${esc(plan || '–')}</td></tr><tr><td class="mut">Tourplätze</td><td>${esc(bl || '–')} · ${p.minuten || MIN_DEF} Min.</td></tr>${p.notiz ? `<tr><td class="mut">Notiz</td><td>${esc(p.notiz)}</td></tr>` : ''}</table></div>
   ${(() => { const ms = live('merker').filter(m => m.patientId === id && !m.erledigt && (m.offen || (m.bis || m.datum) >= today())).sort((a, b) => a.datum < b.datum ? -1 : 1);
     return `<div class="card"><div class="row"><h3 class="grow">📌 Hinweise</h3><button class="btn sm" data-a="merknew" data-id="${id}">+ Hinweis</button></div>${ms.map(m => merkerHTML(m).replace('<span class="grow"', `<span class="badge">${de(m.datum)}</span><span class="grow"`)).join('') || '<div class="mut">Nichts vorgemerkt.</div>'}</div>`; })()}
   <div class="card"><div class="row"><h3 class="grow">Rezepte &amp; Behandlungstage</h3><button class="btn sm" data-a="scan" data-id="${id}" title="Neues Rezept abfotografieren">📷</button>${rz.length ? `<button class="btn sm pri" data-a="folgerz" data-id="${id}">⚡ Folgerezept</button>` : ''}<button class="btn sm${rz.length ? '' : ' pri'}" data-a="newrz" data-id="${id}">+ Rezept</button></div>
@@ -1195,6 +1203,7 @@ function patientFields(p) {
     { k: 'html', t: 'html', html: '<h3 style="margin-top:14px">Abrechnung</h3>' },
     { k: 'anrede', l: 'Anrede (für Rechnung)', t: 'select', o: [['', '–'], ['Frau', 'Frau'], ['Herr', 'Herr']] },
     { k: 'strasse', l: 'Straße + Nr.' }, { k: 'plzort', l: 'PLZ + Ort' },
+    { k: 'telefone', l: 'Telefonnummern (eine pro Zeile, z. B. „Festnetz 05162 1234“, „Tochter 0171 2345678“)', t: 'textarea' },
     { k: 'reEmpf', l: 'Ergänzende Rechnungsadresse (z. B. Angehörige, Betreuer) – Name / Straße / PLZ Ort je Zeile. Erscheint auf der Übergabeliste (Zuzahlung) und auf Privatrechnungen.', t: 'textarea', ph: 'Anna Muster (Tochter)\nMusterweg 5\n29683 Bad Fallingbostel' },
     { k: 'tarif', l: 'Preise', t: 'select', o: TARIFE }, { k: 'faktor', l: 'Faktor (nur bei „GKV × Faktor“, z. B. 1,3)', t: 'number' },
     { k: 'zzBefreit', l: 'GKV: von der Zuzahlung befreit', t: 'check' },
@@ -1854,7 +1863,8 @@ function editEin(e) {
   openForm({ title: e ? 'Einrichtung bearbeiten' : 'Neue Einrichtung', obj: e ? { ...e, bereicheTxt: e.bereiche.map(b => b.name).join('\n') } : { typ: 'heim', bereicheTxt: 'Allgemein' }, fields: [
     { k: 'name', l: 'Name', req: 1 }, { k: 'typ', l: 'Art', t: 'select', o: [['heim', 'Heim / Einrichtung'], ['hb', 'Einzelhausbesuche']] },
     { k: 'beiText', l: 'Im Fax-Text („… bei Ihrem Besuch ___“)', ph: 'z. B. bei der Familie … / im Seniorenheim …' },
-    { k: 'adresse', l: 'Adresse' }, { k: 'kapazitaet', l: 'Kapazität: max. Bewohner pro Besuchstag (leer = keine Grenze)', t: 'number' }, { k: 'bereicheTxt', l: 'Bereiche / Häuser / Stationen (eine pro Zeile)', t: 'textarea' }],
+    { k: 'adresse', l: 'Adresse' }, { k: 'kapazitaet', l: 'Kapazität: max. Bewohner pro Besuchstag (leer = keine Grenze)', t: 'number' }, { k: 'bereicheTxt', l: 'Bereiche / Häuser / Stationen (eine pro Zeile)', t: 'textarea' },
+    { k: 'telefone', l: 'Telefonnummern (eine pro Zeile, z. B. „PDL 05162 1234“, „Haus Akazie 05162 5678“)', t: 'textarea' }],
     onSave: v => {
       const names = v.bereicheTxt.split('\n').map(s => s.trim()).filter(Boolean); delete v.bereicheTxt;
       const old = e?.bereiche || [];
@@ -1925,6 +1935,7 @@ const A = {
   bedarfcopy: () => copyText(bedarfText(S.view.eid), 'Liste kopiert'),
   pmin: d => { const p = byId('patienten', d.id), m = Math.min(60, Math.max(5, (Number(p.minuten) || MIN_DEF) + Number(d.n))); put('patienten', { ...p, minuten: m }); render(); },
   pf: d => { S.pf = d.k || ''; render(); },
+  telzeigen: d => openForm({ title: `📞 ${d.t}`, saveLabel: 'Schließen', obj: {}, fields: [{ k: 'html', t: 'html', html: `<div style="display:flex;flex-direction:column;gap:8px">${telListe(d.v).map(t => telLink(t).replace('btn sm', 'btn')).join('')}</div>` }], onSave: () => {} }),
   setday: d => { S.date = d.d; render(); },
   merknew: d => editMerker(null, d.id, d.d),
   merkedit: d => editMerker(byId('merker', d.id)),
