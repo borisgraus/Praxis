@@ -130,7 +130,7 @@ table.vl td{border-bottom:1px solid var(--line);padding:6px 4px;vertical-align:t
    Aufbau: Hilfsfunktionen → Verschlüsselung/Speicher → Datenmodell →
            Fachlogik (Rezepte, Tour) → Druck/Fax → Ansichten → Aktionen
    ========================================================================= */
-const APP_VERSION = '0.24.0';
+const APP_VERSION = '0.24.1';
 const SCHEMA = 2;
 
 /* ---------- Hilfsfunktionen ---------- */
@@ -587,7 +587,7 @@ function rezeptInfo(r, d = today()) {
   const blankoBis = r.blanko ? addDays(r.datum, 112) : null; // 16 Wochen – letzter Tag = gleicher Wochentag wie Ausstellung
   // Gültigkeit (Rahmenvertrag § 125 SGB V): bis 6 BE 3 Monate, mehr als 6 BE 6 Monate ab 1. Behandlungstag; Blanko 16 Wochen ab Ausstellung
   const gueltigBis = r.blanko ? blankoBis : first ? addMon(first, (Number(r.einheiten) || 0) <= 6 ? 3 : 6) : null;
-  const w = [];
+  let w = [];
   if (r.status === 'abgeschlossen') return { used, rest, first, last, beginnBis, blankoBis, gueltigBis, w: [{ lvl: '', txt: r.abbruch ? `⏹ abgebrochen ${de(r.abbruch.datum)}: ${r.abbruch.grund}` : 'abgeschlossen' }], folge: false, bisVor: last };
   const gkv = (byId('patienten', r.patientId)?.kostentraeger || 'GKV') === 'GKV'; // HeilM-RL-Fristen gelten nur für Kassenrezepte
   if (gkv && !first) {
@@ -620,8 +620,16 @@ function rezeptInfo(r, d = today()) {
   const freq = Number(r.freq) || 1;
   let bisVor = rest > 0 ? addDays(d, Math.ceil(rest / freq * 7)) : last;
   if (gueltigBis && bisVor > gueltigBis) bisVor = gueltigBis;
-  const folge = rest <= (r.blanko ? 3 : FOLGE_AB) || (gueltigBis && diffDays(d, gueltigBis) <= 21);
-  return { used, rest, first, last, beginnBis, blankoBis, gueltigBis, w, bisVor, folge };
+  let folge = rest <= (r.blanko ? 3 : FOLGE_AB) || (gueltigBis && diffDays(d, gueltigBis) <= 21);
+  // Folgerezept schon da (späteres Ausstellungsdatum)? Dann keine „anfordern“-Hinweise mehr
+  const neuer = live('rezepte').some(x => x.patientId === r.patientId && x.id !== r.id && x.datum > r.datum);
+  if (neuer) {
+    const n0 = w.length;
+    w = w.filter(x => !/Folge-VO|Rezept voll|Gültig nur noch|im grünen Bereich/.test(x.txt));
+    if (w.length < n0 || folge) w.push({ lvl: 'ok', txt: '✓ Folge-VO liegt vor' });
+    folge = false;
+  }
+  return { used, rest, first, last, beginnBis, blankoBis, gueltigBis, w, bisVor, folge, neuer };
 }
 function rezeptFehler(r, d) {
   if ((byId('patienten', r.patientId)?.kostentraeger || 'GKV') !== 'GKV') return null;
