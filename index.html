@@ -126,7 +126,7 @@ table.vl td{border-bottom:1px solid var(--line);padding:6px 4px;vertical-align:t
    Aufbau: Hilfsfunktionen → Verschlüsselung/Speicher → Datenmodell →
            Fachlogik (Rezepte, Tour) → Druck/Fax → Ansichten → Aktionen
    ========================================================================= */
-const APP_VERSION = '0.16.1';
+const APP_VERSION = '0.17.0';
 const SCHEMA = 2;
 
 /* ---------- Hilfsfunktionen ---------- */
@@ -367,6 +367,8 @@ function gkvAm(l, d) { const st = DB.settings; if (d >= st.steigAb) return l.gkv
 function tarifPreis(l, p, d) { const t = tarifOf(p); if (t === 'beihilfe') return Number(l.beihilfe); if (t === 'hp') return Number(l.hp); if (t === 'faktor') return r2(gkvAm(l, d) * (Number(p.faktor) || 1)); return gkvAm(l, d); }
 function preisAm(lid, p, d) { const l = byId('leistungen', lid); if (!l) return 0; const ov = p?.preise?.[lid]; return ov !== '' && ov != null ? Number(ov) : tarifPreis(l, p, d); }
 function defaultHb(p) { const e = byId('einrichtungen', p?.einrichtungId), b = e?.bereiche.find(x => x.id === p.bereichId); if (!e || e.typ === 'hb') return 'L-HB'; if (/betreut/i.test(b?.name || '')) return 'L-HBW'; return 'L-HBS'; }
+const HB_KURZ = { 'L-HB': 'HB', 'L-HBS': 'HBH', 'L-HBW': 'HBW' };
+function hbKurz(r, p) { if (!r?.hausbesuch) return ''; const id = r.hbLeistung || defaultHb(p || byId('patienten', r.patientId)); return HB_KURZ[id] || byId('leistungen', id)?.kurz || 'HB'; }
 function zuzahlung(r, p) {
   if (p.zzBefreit) return null;
   const hm = leistungByKurz(r.heilmittel), hb = r.hausbesuch ? byId('leistungen', r.hbLeistung || defaultHb(p)) : null, da = rezDa(r);
@@ -412,7 +414,7 @@ function autoKuerzel(p) { const e = byId('einrichtungen', p.einrichtungId); retu
 const pName = p => `${p.name || ''}${p.vorname ? ', ' + p.vorname : ''}`;
 const pLabel = p => `<span class="nm">${esc(p.kuerzel || '?')}</span>${S.names && p.name ? ` <span>${esc(pName(p))}</span>` : ''}`;
 const rzWunsch = r => `${r.einheiten}x ${r.heilmittel}${r.hausbesuch ? ' mit Hausbesuch' : ''}`;
-const rzKurz = r => `${r.heilmittel} ${r.einheiten}x · VO ${de(r.datum)}${r.hausbesuch ? ' · HB' : ''}${r.blanko ? ' · Blanko' : ''}${r.dringlich ? ' · dringlich' : ''}`;
+const rzKurz = r => `${r.heilmittel} ${r.einheiten}x · VO ${de(r.datum)}${r.hausbesuch ? ' · ' + hbKurz(r) : ''}${r.blanko ? ' · Blanko' : ''}${r.dringlich ? ' · dringlich' : ''}`;
 
 /* ---------- Merker: Hinweise zu einem Tag ---------- */
 const MART = [['info', 'ℹ️', 'Info / Wunsch'], ['absage', '🚫', 'Kommt nicht / hat was vor'], ['mitbringen', '🛍', 'Mitbringen / erledigen'], ['kh', '🏥', 'Krankenhaus / weg']];
@@ -578,7 +580,7 @@ function rezeptKarteHTML(pid) {
   const blocks = rs.map((r, i) => {
     const ri = rezeptInfo(r), da = rezDa(r), voll = ri.rest <= 0;
     const zr = da.length ? `behandelt ${de(da[0].datum)} – ${de(da[da.length - 1].datum)}` : 'noch keine Behandlung';
-    return `<div class="rzb${voll ? ' full' : ''}"><div class="row"><div class="grow"><b>VO ${de(r.datum)}</b> · ${esc(r.heilmittel)} ${r.einheiten}x${r.hausbesuch ? ' HB' : ''}${r.blanko ? ` · <b>Blanko</b> bis ${de(ri.blankoBis)} · 🚦 grün bis ${r.einheiten} BE` : ''}<br><span class="mut">${zr}</span></div>
+    return `<div class="rzb${voll ? ' full' : ''}"><div class="row"><div class="grow"><b>VO ${de(r.datum)}</b> · ${esc(r.heilmittel)} ${r.einheiten}x${r.hausbesuch ? ` <span class="badge b-blue" title="${esc(byId('leistungen', r.hbLeistung || defaultHb(byId('patienten', r.patientId)))?.text || '')}">${hbKurz(r)}</span>` : ''}${(() => { const pp = byId('patienten', r.patientId), dh = defaultHb(pp); return r.hausbesuch && r.hbLeistung && r.hbLeistung !== dh && r.status !== 'abgeschlossen' ? ` <button class="btn sm" data-a="hbfix" data-id="${r.id}" style="min-height:28px;padding:2px 8px;background:var(--warnbg)" title="Laut Wohnort wäre ${HB_KURZ[dh] || dh} üblich">⚠ ${hbKurz(r)} → ${HB_KURZ[dh] || dh}?</button>` : ''; })()}${r.blanko ? ` · <b>Blanko</b> bis ${de(ri.blankoBis)} · 🚦 grün bis ${r.einheiten} BE` : ''}<br><span class="mut">${zr}</span></div>
       ${r.bericht ? '<span class="badge b-blue">+ Bericht</span>' : ''}<span class="badge${voll ? ' b-ok' : ''}">${voll ? '✓ ' : ''}${ri.used}/${r.einheiten}</span>${r.status === 'abgeschlossen' ? '<span class="badge">abgeschl.</span>' : ''}</div>
       ${voll ? '' : ri.w.filter(w => w.lvl === 'bad' || w.lvl === 'warn').map(wBadge).join('')}
       <div class="dg">${r.blanko && da.length ? `<span title="Physiotherapeutische Diagnostik – am 1. Termin vor der Behandlung, eigene Zeile auf der Rückseite"><b>PD</b> ${de(da[0].datum)}</span>` : ''}${da.map((v, j) => `<span data-a="editvisit" data-id="${v.id}"><b>${j + 1}.</b> ${de(v.datum)}</span>`).join('') || '<span class="out">–</span>'}</div>
@@ -1050,6 +1052,11 @@ function editPatient(p, preset) {
       if (!np.kuerzel) np.kuerzel = autoKuerzel(np);
       if (!np.bloecke.length && einrichtungId) { np.bloecke = defaultBloecke(einrichtungId, bereichId); if (np.bloecke.length) toast('Tourplätze automatisch gesetzt'); }
       const saved = put('patienten', np);
+      if (p && (p.einrichtungId !== einrichtungId || p.bereichId !== bereichId)) { // Hausbesuchs-Art der laufenden Rezepte mitziehen
+        const alt = defaultHb(p), neu = defaultHb(saved); let n = 0;
+        if (alt !== neu) for (const r of live('rezepte').filter(r => r.patientId === p.id && r.status !== 'abgeschlossen' && r.hausbesuch && (r.hbLeistung || alt) === alt)) { put('rezepte', { ...r, hbLeistung: neu }); n++; }
+        if (n) toast(`Hausbesuch-Art bei ${n} Rezept(en) auf ${HB_KURZ[neu] || neu} umgestellt`, 4000);
+      }
       if (!p) { S.modal = null; openView({ type: 'patient', id: saved.id }); return false; }
     },
     onDelete: p ? () => { if (confirm('Patient mit allen Rezepten, Besuchen und Berichten löschen?')) { for (const c of ['rezepte', 'besuche', 'unterbrechungen', 'berichte', 'merker']) live(c).filter(x => x.patientId === p.id).forEach(x => del(c, x.id)); del('patienten', p.id); S.view = S.view?.prev || null; return true; } return false; } : null });
@@ -1066,7 +1073,7 @@ function editRezept(r, pid) {
       { k: 'hausbesuch', l: 'Hausbesuch', t: 'check' }, { k: 'blanko', l: 'Blankoverordnung (16 Wochen gültig · Diagnostik am 1. Termin wird automatisch mit abgerechnet)', t: 'check' },
       { k: 'bericht', l: 'Therapiebericht angefordert – wird mit abgerechnet (+ Übermittlungsgebühr)', t: 'check' }, { k: 'dringlich', l: 'Dringlicher Behandlungsbedarf (Beginn binnen 14 Tagen)', t: 'check' },
       { k: 'arztId', l: 'Verordnender Arzt', t: 'select', o: [['', '–'], ...live('aerzte').map(a => [a.id, a.name])] },
-      { k: 'hbLeistung', l: 'Art des Hausbesuchs', t: 'select', o: live('leistungen').filter(l => l.typ === 'hb').map(l => [l.id, `${l.text} (${l.pos})`]) },
+      { k: 'hbLeistung', l: 'Art des Hausbesuchs (HB = normal · HBH = Heim/soziale Einrichtung · HBW = betreutes Wohnen)', t: 'select', o: live('leistungen').filter(l => l.typ === 'hb').map(l => [l.id, `${HB_KURZ[l.id] ? HB_KURZ[l.id] + ' – ' : ''}${l.text} (${l.pos})`]) },
       { k: 'diagnose', l: 'Diagnose(n) mit ICD – wie auf der Rechnung, z. B. (S06.5) Subduralhämatom; (G62.9) Neuropathie', t: 'textarea' },
       { k: 'status', l: 'Status', t: 'select', o: [['aktiv', 'aktiv'], ['abgeschlossen', 'abgeschlossen']] },
     ],
@@ -1321,7 +1328,7 @@ function renderMonat(ym) {
     if (y > 270) head(); const x = cur.x; setF(x, pt);
     const C = (t, k, al) => { x.textAlign = al || 'left'; x.fillText(t, X[k], y); x.textAlign = 'left'; };
     C(String(i + 1), 'nr'); C(`${p.name || p.kuerzel || ''}${p.vorname ? ', ' + p.vorname : ''}`.slice(0, 32), 'pat'); C(de(p.geb), 'geb'); C(de(r.datum), 'vo');
-    C(`${r.heilmittel}${a.hbText ? ' + HB' : ''}${r.blanko ? ' + PD' : ''}${r.bericht ? ' + Ber.' : ''}`, 'hm'); C(String(a.n), 'anz', 'right'); C(eur(a.gesamt), 'ges', 'right'); C(a.befreit ? 'befr.' : eur(a.zz), 'zz', 'right'); C(eur(a.kasse), 'ka', 'right');
+    C(`${r.heilmittel}${a.hbText ? ' + ' + hbKurz(r) : ''}${r.blanko ? ' + PD' : ''}${r.bericht ? ' + Ber.' : ''}`, 'hm'); C(String(a.n), 'anz', 'right'); C(eur(a.gesamt), 'ges', 'right'); C(a.befreit ? 'befr.' : eur(a.zz), 'zz', 'right'); C(eur(a.kasse), 'ka', 'right');
     y += lh;
     if (reAdr(p) && !a.befreit) {
       const ls = wrapRich(x, [{ t: '↳ Zuzahlungsrechnung an: ', b: 1 }, { t: reAdr(p) }], R - X.pat, 8.5);
@@ -1740,6 +1747,7 @@ const A = {
   lockmode: d => { S.lock = d.k || null; render(); },
   codeok: () => { if (!$('#recok')?.checked) return toast('Bitte bestätigen, dass du den Schlüssel aufbewahrt hast.'); S.lock = null; S.recCode = null; render(false); if (!DB.settings.name) { S.tab = 'mehr'; openView({ type: 'sub', k: 'sync' }); toast('Tipp: Hast du eine Startdaten-Datei? Hier unter „Startdaten einlesen“. Sonst: Mehr › Praxis & Absender.', 7000); } },
   printrec: () => printCanvases([renderRecovery(S.recCode)]),
+  hbfix: d => { const r = byId('rezepte', d.id), dh = defaultHb(byId('patienten', r.patientId)); put('rezepte', { ...r, hbLeistung: dh }); toast(`Hausbesuch-Art: ${HB_KURZ[dh] || dh} ✓`); render(); },
   setday: d => { S.date = d.d; render(); },
   merknew: d => editMerker(null, d.id, d.d),
   merkedit: d => editMerker(byId('merker', d.id)),
