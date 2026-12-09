@@ -107,6 +107,9 @@ table.vl td{border-bottom:1px solid var(--line);padding:6px 4px;vertical-align:t
 .rzb.full{border-color:var(--ok)}
 .rzb.none{border-color:var(--bad);border-style:dashed}
 .rzb .dg span{cursor:pointer}
+.rzb>.row:first-child>.grow{flex:1 1 230px;min-width:0}
+.badge.b-bad,.badge.b-warn,.badge.b-blue{border-radius:10px}
+.btn.abg{background:var(--okbg);border-color:#86efac;color:#14532d}
 #print{display:none}
 @media print{
   body>*:not(#print){display:none!important}
@@ -127,7 +130,7 @@ table.vl td{border-bottom:1px solid var(--line);padding:6px 4px;vertical-align:t
    Aufbau: Hilfsfunktionen → Verschlüsselung/Speicher → Datenmodell →
            Fachlogik (Rezepte, Tour) → Druck/Fax → Ansichten → Aktionen
    ========================================================================= */
-const APP_VERSION = '0.21.0';
+const APP_VERSION = '0.21.1';
 const SCHEMA = 2;
 
 /* ---------- Hilfsfunktionen ---------- */
@@ -609,7 +612,7 @@ function parseDates(txt) {
 function rzGeldHTML(r) {
   const p = byId('patienten', r.patientId); if (!p) return '';
   if ((p.kostentraeger || 'GKV') === 'GKV') {
-    const ab = r.abgegebenAm ? `<button class="btn sm" data-a="rzabgabe" data-id="${r.id}" title="Abgabe rückgängig">📤 ${de(r.abgegebenAm)}</button>` : (rezeptInfo(r).rest <= 0 || r.status === 'abgeschlossen') && rezDa(r).length ? `<button class="btn sm pri" data-a="rzabgabe" data-id="${r.id}" title="An Praxis abgegeben">📤 Abgeben</button>` : '';
+    const ab = r.abgegebenAm ? `<button class="btn sm abg" data-a="rzabgabe" data-id="${r.id}" title="Antippen = Abgabe rückgängig">✓ 📤 abgegeben ${de(r.abgegebenAm)}</button>` : (rezeptInfo(r).rest <= 0 || r.status === 'abgeschlossen') && rezDa(r).length ? `<button class="btn sm pri" data-a="rzabgabe" data-id="${r.id}" title="An Praxis abgegeben">📤 Abgeben</button>` : '';
     if (p.zzBefreit) return ab + '<span class="badge">ZZ befreit</span>';
     const z = zuzahlung(r, p);
     return ab + zzBtn(r, z);
