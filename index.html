@@ -130,7 +130,7 @@ table.vl td{border-bottom:1px solid var(--line);padding:6px 4px;vertical-align:t
    Aufbau: Hilfsfunktionen → Verschlüsselung/Speicher → Datenmodell →
            Fachlogik (Rezepte, Tour) → Druck/Fax → Ansichten → Aktionen
    ========================================================================= */
-const APP_VERSION = '0.25.0';
+const APP_VERSION = '0.26.0';
 const SCHEMA = 2;
 
 /* ---------- Hilfsfunktionen ---------- */
@@ -655,6 +655,16 @@ function pickRezept(p, d) {
 function currentRezept(p) {
   return pickRezept(p, today()) || live('rezepte').filter(r => r.patientId === p.id).sort(byDate).pop() || null;
 }
+/* Reihenfolge speichern – auf Wunsch auch für die Partnerblöcke derselben Einrichtung (z. B. Dorea Mo ↔ Do) */
+function partnerBloecke(b) { return live('bloecke').filter(x => x.id !== b.id && x.einrichtungId === b.einrichtungId && (x.label || '') === (b.label || '') && x.tag !== b.tag); }
+function setOrder(b, ids) {
+  put('bloecke', { ...b, order: ids });
+  if (DB.settings.sortSync === false) return;
+  for (const pb of partnerBloecke(b)) {
+    const cur = blockPatients(pb).map(p => p.id), pos = id => { const k = ids.indexOf(id); return k < 0 ? 1e4 + cur.indexOf(id) : k; };
+    put('bloecke', { ...pb, order: [...cur].sort((a, c) => pos(a) - pos(c)) });
+  }
+}
 function blockPatients(b) {
   const ord = b.order || [];
   return live('patienten').filter(p => p.status === 'aktiv' && (p.bloecke || []).includes(b.id))
@@ -1086,7 +1096,8 @@ function heuteHTML() {
     <button class="btn sm" data-a="day" data-n="1">▶</button></div>
     <div class="wk">${[0, 1, 2, 3, 4, 5, 6].map(i => { const x = addDays(d, i + 1 - tag), n = merkerZahl(x); return `<button class="${x === d ? 'on' : ''}" data-a="setday" data-d="${x}">${TAGE[i + 1]}<br>${x.slice(8)}.${x.slice(5, 7)}.${n ? `<span class="mk">❗${n}</span>` : ''}</button>`; }).join('')}</div>
     <div class="row" style="margin-top:8px"><span class="badge b-ok">✓ ${cnt('da')} behandelt</span><span class="badge b-warn">${cnt('abgesagt')} Absage</span><span class="badge b-bad">${cnt('ausfall')} Ausfall</span>
-    <span class="grow"></span><button class="btn sm ${S.sort ? 'pri' : ''}" data-a="sortmode">↕ Reihenfolge</button></div></div>`;
+    <span class="grow"></span><button class="btn sm ${S.sort ? 'pri' : ''}" data-a="sortmode">↕ Reihenfolge</button></div>
+    ${S.sort ? `<div class="hint" style="margin-top:8px">▲▼ verschieben · <b>#</b> = direkt an Position springen · − / + = Dauer in 5-Min.-Schritten (gilt an allen Tagen).<br>Die Reihenfolge gilt für jeden ${WTAG[parseISO(d).getDay()]} automatisch weiter.<label class="cb" style="margin-top:6px"><input type="checkbox" data-a="sortsync"${DB.settings.sortSync === false ? '' : ' checked'}> Reihenfolge auch für die anderen Tourtage derselben Einrichtung übernehmen (z. B. Mo ↔ Do)</label></div>` : ''}</div>`;
   const shown = new Set(blocks.flatMap(b => blockPatients(b).map(p => p.id))), weitere = merkerAm(d).filter(m => !shown.has(m.patientId));
   if (weitere.length) h += `<div class="card"><h3>📌 Hinweise${blocks.length ? ' (nicht auf der Tour)' : ''}</h3>${weitere.map(m => merkerHTML(m, true)).join('')}</div>`;
   if (!blocks.length) h += `<div class="card mut">Für ${WTAG[parseISO(d).getDay()]} ist kein Tourplan angelegt (Mehr › Tourplan).</div>`;
@@ -1117,7 +1128,7 @@ function rowHTML(p, b, d, v, ub, zeit) {
   const extra = (UNT[p.unterschrift] ? `<span class="badge">✍ ${UNT[p.unterschrift]} unterschreibt</span>` : '') + (pdHeute ? '<span class="badge b-blue">🩺 1. Termin: erst PD, dann Behandlung – 2 Zeilen unterschreiben</span>' : '') + (p.iso ? '<span class="badge b-bad">⚠ ISO / infektiös</span>' : '') + (am ? wBadge(am) : '') + (p.sturz === 'hoch' ? '<span class="badge b-bad">Sturz ↑</span>' : '') + (p.hilfsmittel ? `<span class="badge">${esc(p.hilfsmittel)}</span>` : '') + (p.kostentraeger && p.kostentraeger !== 'GKV' ? `<span class="badge b-blue">${esc(p.kostentraeger)}</span>` : '');
   const B = (s, cls, txt, title) => `<button class="${cls}${st === s ? ' on' : ''}" data-a="quit" data-id="${p.id}" data-s="${s}" title="${title}">${txt}</button>`;
   return `<div class="pt${st === 'da' ? ' done' : ''}"><div class="row"><span class="zeit">${zeit}</span><a class="grow" data-a="openp" data-id="${p.id}">${pLabel(p)}</a>
-    ${S.sort ? '' : `${telBtn(p.telefone, pLabel(p).replace(/<[^>]+>/g, ''))}<button class="btn sm" data-a="merknew" data-id="${p.id}" data-d="${d}" title="Hinweis für einen Tag (kommt nicht, mitbringen …)">📌</button><button class="btn sm" data-a="note" data-id="${p.id}" title="Notiz für heute">✎${v?.notiz ? ' •' : ''}</button>`}</div>${S.sort ? `<div class="row" style="margin:6px 0 2px;justify-content:flex-end"><span class="mut grow">Dauer:</span><button class="btn sm" data-a="pmin" data-id="${p.id}" data-n="-5" title="5 Minuten weniger">−</button><span class="mut" style="min-width:34px;text-align:center">${Number(p.minuten) || MIN_DEF}′</span><button class="btn sm" data-a="pmin" data-id="${p.id}" data-n="5" title="5 Minuten mehr">+</button><button class="btn sm" data-a="mv" data-b="${b.id}" data-id="${p.id}" data-n="-1">▲</button><button class="btn sm" data-a="mv" data-b="${b.id}" data-id="${p.id}" data-n="1">▼</button><button class="btn sm danger" data-a="rmblock" data-b="${b.id}" data-id="${p.id}" title="Aus diesem Block entfernen">✕</button></div>` : ''}
+    ${S.sort ? '' : `${telBtn(p.telefone, pLabel(p).replace(/<[^>]+>/g, ''))}<button class="btn sm" data-a="merknew" data-id="${p.id}" data-d="${d}" title="Hinweis für einen Tag (kommt nicht, mitbringen …)">📌</button><button class="btn sm" data-a="note" data-id="${p.id}" title="Notiz für heute">✎${v?.notiz ? ' •' : ''}</button>`}</div>${S.sort ? `<div class="row" style="margin:6px 0 2px;justify-content:flex-end"><span class="mut grow">Dauer:</span><button class="btn sm" data-a="pmin" data-id="${p.id}" data-n="-5" title="5 Minuten weniger">−</button><span class="mut" style="min-width:34px;text-align:center">${Number(p.minuten) || MIN_DEF}′</span><button class="btn sm" data-a="pmin" data-id="${p.id}" data-n="5" title="5 Minuten mehr">+</button><button class="btn sm" data-a="mvpos" data-b="${b.id}" data-id="${p.id}" title="An Position springen">#</button><button class="btn sm" data-a="mv" data-b="${b.id}" data-id="${p.id}" data-n="-1">▲</button><button class="btn sm" data-a="mv" data-b="${b.id}" data-id="${p.id}" data-n="1">▼</button><button class="btn sm danger" data-a="rmblock" data-b="${b.id}" data-id="${p.id}" title="Aus diesem Block entfernen">✕</button></div>` : ''}
     <div>${badges}${extra}${!r || (ri.folge && !hasNewer(p, r)) ? ` <button class="btn sm" data-a="folgerz" data-id="${p.id}" style="min-height:30px;padding:2px 8px">+ neues Rezept</button>` : ''}</div>${v?.notiz ? `<div class="mut">📝 ${esc(v.notiz)}</div>` : ''}${merkerAm(d, p.id).map(m => merkerHTML(m)).join('')}
     <div class="qbtns">${B('da', 'q-da', '✓ Da', 'Behandelt')}${B('abgesagt', 'q-ab', 'Absage', 'Patient hat abgesagt')}${B('ausfall', 'q-au', 'Ausfall', 'Ausfall wegen Pflege/Krankheit')}
     <button data-a="ub" data-id="${p.id}" data-t="kh" title="Krankenhaus – Unterbrechung beginnt">🏥</button><button data-a="ub" data-id="${p.id}" data-t="pause" title="Therapiepause beginnt">⏸️</button></div></div>`;
@@ -1978,8 +1989,14 @@ const A = {
   ubend: d => { const u = byId('unterbrechungen', d.id); const dt = S.date || today(); put('unterbrechungen', { ...u, bis: addDays(dt, -1) < u.von ? u.von : addDays(dt, -1) }); render(); },
   mv: d => {
     const b = byId('bloecke', d.b), ids = blockPatients(b).map(p => p.id), i = ids.indexOf(d.id), j = i + Number(d.n);
-    if (j < 0 || j >= ids.length) return; [ids[i], ids[j]] = [ids[j], ids[i]]; put('bloecke', { ...b, order: ids }); render();
+    if (j < 0 || j >= ids.length) return; [ids[i], ids[j]] = [ids[j], ids[i]]; setOrder(b, ids); render();
   },
+  mvpos: d => {
+    const b = byId('bloecke', d.b), ids = blockPatients(b).map(p => p.id), i = ids.indexOf(d.id);
+    const n = prompt(`Neue Position für ${byId('patienten', d.id)?.kuerzel} (1–${ids.length}):`, String(i + 1)); if (n === null) return;
+    const j = Math.min(ids.length, Math.max(1, parseInt(n) || i + 1)) - 1; ids.splice(i, 1); ids.splice(j, 0, d.id); setOrder(b, ids); render();
+  },
+  sortsync: () => { setSettings({ sortSync: DB.settings.sortSync === false }); render(); },
   openp: d => { S.vAll = false; openView({ type: 'patient', id: d.id }); },
   newp: () => editPatient(null),
   editp: d => editPatient(byId('patienten', d.id)),
