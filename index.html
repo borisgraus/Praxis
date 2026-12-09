@@ -126,7 +126,7 @@ table.vl td{border-bottom:1px solid var(--line);padding:6px 4px;vertical-align:t
    Aufbau: Hilfsfunktionen → Verschlüsselung/Speicher → Datenmodell →
            Fachlogik (Rezepte, Tour) → Druck/Fax → Ansichten → Aktionen
    ========================================================================= */
-const APP_VERSION = '0.15.0';
+const APP_VERSION = '0.16.0';
 const SCHEMA = 2;
 
 /* ---------- Hilfsfunktionen ---------- */
@@ -437,6 +437,10 @@ function editMerker(m, pid, ab) {
 }
 function openUb(pid, d) { return live('unterbrechungen').find(u => u.patientId === pid && u.von <= d && (!u.bis || u.bis >= d)); }
 function hatUb(pid, a, b) { return live('unterbrechungen').some(u => u.patientId === pid && u.von <= b && (!u.bis || u.bis >= a)); }
+/* Blankoverordnung (Schulter, DG EX): Ampel grün bis 18 BE, bei Frakturen bis 26 BE; 16 Wochen gültig; PD am 1. Termin vor der Behandlung */
+const istFraktur = diag => /\bS42|fraktur/i.test(String(diag || ''));
+const blankoBE = diag => istFraktur(diag) ? 26 : 18;
+function blankoFix(v) { if (v.blanko) { if (!(Number(v.einheiten) >= 18)) v.einheiten = blankoBE(v.diagnose); if (!Number(v.freq)) v.freq = 2; } return v; }
 function rezDa(r) { return live('besuche').filter(v => v.rezeptId === r.id && v.status === 'da').sort(byDate); }
 
 function rezeptInfo(r, d = today()) {
@@ -445,7 +449,7 @@ function rezeptInfo(r, d = today()) {
   const first = da[0]?.datum || null, last = da[da.length - 1]?.datum || null;
   // Fristen konservativ gerechnet: Ausstellungstag zählt als Tag 1
   const beginnBis = addDays(r.datum, r.dringlich ? 13 : 27);
-  const blankoBis = r.blanko ? addDays(r.datum, 111) : null; // 16 Wochen
+  const blankoBis = r.blanko ? addDays(r.datum, 112) : null; // 16 Wochen – letzter Tag = gleicher Wochentag wie Ausstellung
   const w = [];
   if (r.status === 'abgeschlossen') return { used, rest, first, last, beginnBis, blankoBis, w: [{ lvl: '', txt: 'abgeschlossen' }], folge: false, bisVor: last };
   const gkv = (byId('patienten', r.patientId)?.kostentraeger || 'GKV') === 'GKV'; // HeilM-RL-Fristen gelten nur für Kassenrezepte
@@ -464,7 +468,10 @@ function rezeptInfo(r, d = today()) {
     if (left < 0) w.push({ lvl: 'bad', txt: `Blanko-Zeitraum abgelaufen (${de(blankoBis)})` });
     else if (left <= 21) w.push({ lvl: 'warn', txt: `Blanko endet ${de(blankoBis)}` });
   }
-  if (rest <= 0) w.push({ lvl: 'warn', txt: 'Rezept voll' });
+  if (r.blanko) {
+    if (rest <= 0) w.push({ lvl: 'bad', txt: `🚦 Ampel grün aufgebraucht (${r.einheiten} BE) – weitere BE −9 %` });
+    else if (rest <= 3) w.push({ lvl: 'warn', txt: `🚦 Noch ${rest} BE im grünen Bereich` });
+  } else if (rest <= 0) w.push({ lvl: 'warn', txt: 'Rezept voll' });
   else if (rest <= 3) w.push({ lvl: 'warn', txt: `Noch ${rest} – Folge-VO anfordern` });
   const freq = Number(r.freq) || 1;
   const bisVor = rest > 0 ? addDays(d, Math.ceil(rest / freq * 7)) : last;
@@ -506,7 +513,7 @@ function reassign(pid) {
   const vs = live('besuche').filter(v => v.patientId === pid).sort(byDate);
   const cnt = new Map(), daRz = []; let ch = 0;
   for (const v of vs.filter(v => v.status === 'da' && !v.hist)) {
-    const t = rs.find(r => r.datum <= v.datum && (cnt.get(r.id) || 0) < (Number(r.einheiten) || 0) && (!r.blanko || v.datum <= addDays(r.datum, 111)));
+    const t = rs.find(r => r.datum <= v.datum && (cnt.get(r.id) || 0) < (Number(r.einheiten) || 0) && (!r.blanko || v.datum <= addDays(r.datum, 112)));
     const id = t?.id || ''; if (t) cnt.set(t.id, (cnt.get(t.id) || 0) + 1); daRz.push([v.datum, id]);
     if ((v.rezeptId || '') !== id) { put('besuche', { ...v, rezeptId: id }); ch++; }
   }
@@ -566,10 +573,10 @@ function rezeptKarteHTML(pid) {
   const blocks = rs.map((r, i) => {
     const ri = rezeptInfo(r), da = rezDa(r), voll = ri.rest <= 0;
     const zr = da.length ? `behandelt ${de(da[0].datum)} – ${de(da[da.length - 1].datum)}` : 'noch keine Behandlung';
-    return `<div class="rzb${voll ? ' full' : ''}"><div class="row"><div class="grow"><b>VO ${de(r.datum)}</b> · ${esc(r.heilmittel)} ${r.einheiten}x${r.hausbesuch ? ' HB' : ''}${r.blanko ? ' · Blanko' : ''}<br><span class="mut">${zr}</span></div>
+    return `<div class="rzb${voll ? ' full' : ''}"><div class="row"><div class="grow"><b>VO ${de(r.datum)}</b> · ${esc(r.heilmittel)} ${r.einheiten}x${r.hausbesuch ? ' HB' : ''}${r.blanko ? ` · <b>Blanko</b> bis ${de(ri.blankoBis)} · 🚦 grün bis ${r.einheiten} BE` : ''}<br><span class="mut">${zr}</span></div>
       ${r.bericht ? '<span class="badge b-blue">+ Bericht</span>' : ''}<span class="badge${voll ? ' b-ok' : ''}">${voll ? '✓ ' : ''}${ri.used}/${r.einheiten}</span>${r.status === 'abgeschlossen' ? '<span class="badge">abgeschl.</span>' : ''}</div>
       ${voll ? '' : ri.w.filter(w => w.lvl === 'bad' || w.lvl === 'warn').map(wBadge).join('')}
-      <div class="dg">${da.map((v, j) => `<span data-a="editvisit" data-id="${v.id}"><b>${j + 1}.</b> ${de(v.datum)}</span>`).join('') || '<span class="out">–</span>'}</div>
+      <div class="dg">${r.blanko && da.length ? `<span title="Physiotherapeutische Diagnostik – am 1. Termin vor der Behandlung, eigene Zeile auf der Rückseite"><b>PD</b> ${de(da[0].datum)}</span>` : ''}${da.map((v, j) => `<span data-a="editvisit" data-id="${v.id}"><b>${j + 1}.</b> ${de(v.datum)}</span>`).join('') || '<span class="out">–</span>'}</div>
       <div class="row" style="margin-top:8px">${i > 0 && da.length ? `<button class="btn sm" data-a="mvvisit" data-id="${da[0].id}" data-to="${rs[i - 1].id}" title="Ersten Termin dem vorherigen Rezept zuordnen">⬆ 1. Termin</button>` : ''}${i < rs.length - 1 && da.length ? `<button class="btn sm" data-a="mvvisit" data-id="${da[da.length - 1].id}" data-to="${rs[i + 1].id}" title="Letzten Termin dem nächsten Rezept zuordnen">⬇ letzter Termin</button>` : ''}
       ${rzGeldHTML(r)}<span class="grow"></span><button class="btn sm" data-a="scanback" data-id="${r.id}" title="Rückseite/Karteikarte abfotografieren – Behandlungstage übernehmen">📷</button><button class="btn sm" data-a="rzcopy" data-id="${r.id}" title="Termine kopieren">📋</button><button class="btn sm" data-a="rzprint" data-id="${r.id}" title="Nachweis drucken">🖨</button><button class="btn sm" data-a="editrz" data-id="${r.id}">✎</button></div></div>`;
   }).join('');
@@ -942,7 +949,8 @@ function rowHTML(p, b, d, v, ub, zeit) {
   const ri = r ? rezeptInfo(r, d) : null, st = v?.status;
   const badges = r ? `<span class="badge${ri.rest <= 3 ? ' b-warn' : ''}">${esc(r.heilmittel)} ${ri.used}/${r.einheiten}</span>` + ri.w.filter(w => !/voll|Noch/.test(w.txt)).map(wBadge).join('') : `<span class="badge b-bad">kein gültiges Rezept</span>`;
   const am = ampel(p);
-  const extra = (p.iso ? '<span class="badge b-bad">⚠ ISO / infektiös</span>' : '') + (am ? wBadge(am) : '') + (p.sturz === 'hoch' ? '<span class="badge b-bad">Sturz ↑</span>' : '') + (p.hilfsmittel ? `<span class="badge">${esc(p.hilfsmittel)}</span>` : '') + (p.kostentraeger && p.kostentraeger !== 'GKV' ? `<span class="badge b-blue">${esc(p.kostentraeger)}</span>` : '');
+  const pdHeute = r?.blanko && (ri.used === 0 || (v?.status === 'da' && ri.first === d));
+  const extra = (pdHeute ? '<span class="badge b-blue">🩺 1. Termin: erst PD, dann Behandlung – 2 Zeilen unterschreiben</span>' : '') + (p.iso ? '<span class="badge b-bad">⚠ ISO / infektiös</span>' : '') + (am ? wBadge(am) : '') + (p.sturz === 'hoch' ? '<span class="badge b-bad">Sturz ↑</span>' : '') + (p.hilfsmittel ? `<span class="badge">${esc(p.hilfsmittel)}</span>` : '') + (p.kostentraeger && p.kostentraeger !== 'GKV' ? `<span class="badge b-blue">${esc(p.kostentraeger)}</span>` : '');
   const B = (s, cls, txt, title) => `<button class="${cls}${st === s ? ' on' : ''}" data-a="quit" data-id="${p.id}" data-s="${s}" title="${title}">${txt}</button>`;
   return `<div class="pt${st === 'da' ? ' done' : ''}"><div class="row"><span class="zeit">${zeit}</span><a class="grow" data-a="openp" data-id="${p.id}">${pLabel(p)}</a>
     ${S.sort ? `<button class="btn sm" data-a="mv" data-b="${b.id}" data-id="${p.id}" data-n="-1">▲</button><button class="btn sm" data-a="mv" data-b="${b.id}" data-id="${p.id}" data-n="1">▼</button><button class="btn sm danger" data-a="rmblock" data-b="${b.id}" data-id="${p.id}" title="Aus diesem Block entfernen">✕</button>` : `<button class="btn sm" data-a="merknew" data-id="${p.id}" data-d="${d}" title="Hinweis für einen Tag (kommt nicht, mitbringen …)">📌</button><button class="btn sm" data-a="note" data-id="${p.id}" title="Notiz für heute">✎${v?.notiz ? ' •' : ''}</button>`}</div>
@@ -1049,15 +1057,15 @@ function editRezept(r, pid) {
     fields: [
       { k: 'datum', l: 'Ausstellungsdatum', t: 'date', req: 1 },
       { k: 'heilmittel', l: 'Heilmittel', t: 'select', o: hmKurz(r?.heilmittel).map(h => [h, h]) },
-      { k: 'einheiten', l: 'Anzahl Einheiten', t: 'number' }, { k: 'freq', l: 'Frequenz (x pro Woche)', t: 'number' },
-      { k: 'hausbesuch', l: 'Hausbesuch', t: 'check' }, { k: 'blanko', l: 'Blankoverordnung (Diagnostik wird automatisch mit abgerechnet)', t: 'check' },
+      { k: 'einheiten', l: 'Anzahl Einheiten (Blanko: Ampel-Grenze – 18, bei Fraktur 26; wird beim Speichern automatisch gesetzt)', t: 'number' }, { k: 'freq', l: 'Frequenz (x pro Woche)', t: 'number' },
+      { k: 'hausbesuch', l: 'Hausbesuch', t: 'check' }, { k: 'blanko', l: 'Blankoverordnung (16 Wochen gültig · Diagnostik am 1. Termin wird automatisch mit abgerechnet)', t: 'check' },
       { k: 'bericht', l: 'Therapiebericht angefordert – wird mit abgerechnet (+ Übermittlungsgebühr)', t: 'check' }, { k: 'dringlich', l: 'Dringlicher Behandlungsbedarf (Beginn binnen 14 Tagen)', t: 'check' },
       { k: 'arztId', l: 'Verordnender Arzt', t: 'select', o: [['', '–'], ...live('aerzte').map(a => [a.id, a.name])] },
       { k: 'hbLeistung', l: 'Art des Hausbesuchs', t: 'select', o: live('leistungen').filter(l => l.typ === 'hb').map(l => [l.id, `${l.text} (${l.pos})`]) },
       { k: 'diagnose', l: 'Diagnose(n) mit ICD – wie auf der Rechnung, z. B. (S06.5) Subduralhämatom; (G62.9) Neuropathie', t: 'textarea' },
       { k: 'status', l: 'Status', t: 'select', o: [['aktiv', 'aktiv'], ['abgeschlossen', 'abgeschlossen']] },
     ],
-    onSave: v => { put('rezepte', { ...(r || { patientId: p.id }), ...v }); },
+    onSave: v => { blankoFix(v); put('rezepte', { ...(r || { patientId: p.id }), ...v }); if (v.blanko) toast(`Blanko: Ampel grün bis ${v.einheiten} BE · gültig bis ${de(addDays(v.datum, 112))}`, 5000); },
     onDelete: r ? () => { if (!confirm('Rezept löschen? Quittierte Besuche bleiben im Verlauf, verlieren aber die Zuordnung.')) return false; del('rezepte', r.id); return true; } : null });
 }
 function folgeRezept(pid) {
@@ -2097,7 +2105,8 @@ Regeln:
 - app_kurz: ordne das vorrangige Heilmittel GENAU einer dieser Kurzbezeichnungen zu: ${hmKurz().filter(x => x !== 'Sonstiges').join(', ')}. KG-ZNS/Bobath/PNF/Vojta → KG-ZNS. Passt nichts: "".
 - diagnose_zeile: Format „(ICD) Klartext; (ICD) Klartext", z. B. „(S06.5) Subduralhämatom; (R26.8) Gangstörung". Klartext vom Rezept, sonst die übliche ICD-10-Bezeichnung auf Deutsch.
 - frequenz_pro_woche: höchste Zahl der Frequenzangabe („1-2x wöchentlich" → 2).
-- hausbesuch, therapiebericht, dringlich (dringlicher Behandlungsbedarf innerhalb 14 Tagen), blanko (Blankoverordnung): angekreuzt = ja.
+- hausbesuch, therapiebericht, dringlich (dringlicher Behandlungsbedarf innerhalb 14 Tagen): angekreuzt = ja.
+- blanko = ja, wenn im Heilmittelfeld der Text „BLANKOVERORDNUNG" steht (dann fehlen meist Heilmittel, Einheiten und Frequenz) oder eine Blankoverordnung angekreuzt ist. Blanko gibt es nur für Schulterdiagnosen (Diagnosegruppe EX). Bei Blanko: einheiten_gesamt = 0, frequenz_pro_woche = 0, app_kurz nur wenn ein Heilmittel angegeben ist.
 - behandlungstage: alle Behandlungsdaten von der Rückseite (Empfangsbestätigung) oder Karteikarte, chronologisch. Auf der Vorderseite meist leer.
 - hinweise: kurze deutsche Prüfhinweise NUR bei echten Auffälligkeiten, z. B. fehlende Arztunterschrift oder Stempel, fehlendes Ausstellungsdatum, ICD-10-Code passt nicht zur Diagnosegruppe laut Heilmittelkatalog, fehlende Leitsymptomatik, fehlende Frequenz, Änderungen ohne Arztunterschrift, schlecht lesbare Stellen.
 - sicherheit: wie sicher du insgesamt beim Lesen bist.`;
@@ -2244,7 +2253,7 @@ function openScanReview(x, pid) {
   openForm({ title: '📷 Erkannt – bitte prüfen', saveLabel: 'Übernehmen', obj: {
       ziel: mPat?.id || 'neu', name: pt.name, vorname: pt.vorname, geb: isoOk(pt.geburtsdatum), geschlecht: pt.geschlecht === 'm' ? 'm' : 'w', strasse: pt.strasse, plzort: pt.plzort,
       ort: '', zimmer: '', kostentraeger: priv ? 'Privat' : 'GKV', zzBefreit: pt.zuzahlungsfrei === 'ja',
-      datum: isoOk(x.ausstellungsdatum) || today(), heilmittel: hm, einheiten: x.einheiten_gesamt || (x.heilmittel?.[0]?.einheiten) || 6, freq: x.frequenz_pro_woche || 2,
+      datum: isoOk(x.ausstellungsdatum) || today(), heilmittel: hm, einheiten: ynB(x.blanko) ? blankoBE(x.diagnose_zeile || (x.icd10 || []).join(' ')) : x.einheiten_gesamt || (x.heilmittel?.[0]?.einheiten) || 6, freq: x.frequenz_pro_woche || 2,
       hausbesuch: x.hausbesuch !== 'nein', blanko: ynB(x.blanko), dringlich: ynB(x.dringlich), bericht: ynB(x.therapiebericht),
       arztId: mArzt?.id || (x.arzt_name ? 'neu' : ''), diagnose: x.diagnose_zeile || (x.icd10 || []).join('; '), termine: tage },
     fields: [
@@ -2274,6 +2283,7 @@ function openScanReview(x, pid) {
         p = { name: v.name, vorname: v.vorname, geb: v.geb, geschlecht: v.geschlecht, strasse: v.strasse, plzort: v.plzort, einrichtungId, bereichId, zimmer: v.zimmer, kostentraeger: v.kostentraeger, zzBefreit: v.zzBefreit, status: 'aktiv', minuten: 20, plan: [], sturz: 'niedrig' };
         p.kuerzel = autoKuerzel(p); p.bloecke = einrichtungId ? defaultBloecke(einrichtungId, bereichId) : [];
       } else { p = { ...byId('patienten', v.ziel) }; if (v.zzBefreit && !p.zzBefreit) p.zzBefreit = true; }
+      blankoFix(v);
       let arztId = v.arztId;
       if (arztId === 'neu') { const a = put('aerzte', { name: x.arzt_name, kurz: x.arzt_kurz || '', anrede: x.arzt_geschlecht === 'w' ? `Sehr geehrte Frau ${x.arzt_kurz || x.arzt_name}` : x.arzt_geschlecht === 'm' ? `Sehr geehrter Herr ${x.arzt_kurz || x.arzt_name}` : 'Sehr geehrte Damen und Herren', fax: '' }); arztId = a.id; }
       if (!p.arztId && arztId) p.arztId = arztId;
