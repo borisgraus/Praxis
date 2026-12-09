@@ -130,7 +130,7 @@ table.vl td{border-bottom:1px solid var(--line);padding:6px 4px;vertical-align:t
    Aufbau: Hilfsfunktionen → Verschlüsselung/Speicher → Datenmodell →
            Fachlogik (Rezepte, Tour) → Druck/Fax → Ansichten → Aktionen
    ========================================================================= */
-const APP_VERSION = '0.26.0';
+const APP_VERSION = '0.27.0';
 const SCHEMA = 2;
 
 /* ---------- Hilfsfunktionen ---------- */
@@ -656,7 +656,23 @@ function currentRezept(p) {
   return pickRezept(p, today()) || live('rezepte').filter(r => r.patientId === p.id).sort(byDate).pop() || null;
 }
 /* Reihenfolge speichern – auf Wunsch auch für die Partnerblöcke derselben Einrichtung (z. B. Dorea Mo ↔ Do) */
-function partnerBloecke(b) { return live('bloecke').filter(x => x.id !== b.id && x.einrichtungId === b.einrichtungId && (x.label || '') === (b.label || '') && x.tag !== b.tag); }
+function rangBloecke(eid, tag) { return live('bloecke').filter(b => b.einrichtungId === eid && b.tag === tag).sort((a, c) => t2m(a.start) - t2m(c.start)); }
+function partnerBloecke(b) { // gleicher Block (1., 2. … Block dieser Einrichtung) an den anderen Tourtagen
+  const rk = rangBloecke(b.einrichtungId, b.tag).findIndex(x => x.id === b.id);
+  return [...new Set(live('bloecke').filter(x => x.einrichtungId === b.einrichtungId && x.tag !== b.tag).map(x => x.tag))].map(t => rangBloecke(b.einrichtungId, t)[rk]).filter(Boolean);
+}
+function blockPasst(b, p) { // Spezialblöcke (z. B. „Betreutes Wohnen“) nur für Patienten aus diesem Bereich
+  const e = byId('einrichtungen', b.einrichtungId), lab = String(b.label || '').trim().toLowerCase(), bn = String(e?.bereiche.find(x => x.id === p.bereichId)?.name || '').toLowerCase();
+  if (/betreut/.test(lab)) return /betreut/.test(bn);
+  if (lab && e?.bereiche.some(x => x.name.toLowerCase() === lab)) return bn === lab;
+  return true;
+}
+function nachbarBlock(b, p, dir) { const rb = rangBloecke(b.einrichtungId, b.tag); for (let k = rb.findIndex(x => x.id === b.id) + dir; k >= 0 && k < rb.length; k += dir) if (blockPasst(rb[k], p)) return rb[k]; return null; }
+function blockWechsel(pid, von, nach, ansEnde) {
+  const p = byId('patienten', pid); put('patienten', { ...p, bloecke: [...(p.bloecke || []).filter(x => x !== von.id && x !== nach.id), nach.id] });
+  const ids = blockPatients(byId('bloecke', nach.id)).map(x => x.id).filter(x => x !== pid); if (ansEnde) ids.push(pid); else ids.unshift(pid);
+  put('bloecke', { ...byId('bloecke', nach.id), order: ids });
+}
 function setOrder(b, ids) {
   put('bloecke', { ...b, order: ids });
   if (DB.settings.sortSync === false) return;
@@ -1097,7 +1113,9 @@ function heuteHTML() {
     <div class="wk">${[0, 1, 2, 3, 4, 5, 6].map(i => { const x = addDays(d, i + 1 - tag), n = merkerZahl(x); return `<button class="${x === d ? 'on' : ''}" data-a="setday" data-d="${x}">${TAGE[i + 1]}<br>${x.slice(8)}.${x.slice(5, 7)}.${n ? `<span class="mk">❗${n}</span>` : ''}</button>`; }).join('')}</div>
     <div class="row" style="margin-top:8px"><span class="badge b-ok">✓ ${cnt('da')} behandelt</span><span class="badge b-warn">${cnt('abgesagt')} Absage</span><span class="badge b-bad">${cnt('ausfall')} Ausfall</span>
     <span class="grow"></span><button class="btn sm ${S.sort ? 'pri' : ''}" data-a="sortmode">↕ Reihenfolge</button></div>
-    ${S.sort ? `<div class="hint" style="margin-top:8px">▲▼ verschieben · <b>#</b> = direkt an Position springen · − / + = Dauer in 5-Min.-Schritten (gilt an allen Tagen).<br>Die Reihenfolge gilt für jeden ${WTAG[parseISO(d).getDay()]} automatisch weiter.<label class="cb" style="margin-top:6px"><input type="checkbox" data-a="sortsync"${DB.settings.sortSync === false ? '' : ' checked'}> Reihenfolge auch für die anderen Tourtage derselben Einrichtung übernehmen (z. B. Mo ↔ Do)</label></div>` : ''}</div>`;
+    ${S.sort ? `<div class="hint" style="margin-top:8px">▲▼ verschieben · <b>#</b> = direkt an Position springen · − / + = Dauer in 5-Min.-Schritten (gilt an allen Tagen).<br>Die Reihenfolge gilt für jeden ${WTAG[parseISO(d).getDay()]} automatisch weiter.<label class="cb" style="margin-top:6px"><input type="checkbox" data-a="sortsync"${DB.settings.sortSync === false ? '' : ' checked'}> Reihenfolge auch für die anderen Tourtage derselben Einrichtung übernehmen (z. B. Mo ↔ Do)</label>
+    <div style="margin-top:6px">▲ beim Ersten / ▼ beim Letzten eines Blocks springt in den vorigen/nächsten Block <b>derselben Einrichtung</b> – Blöcke dazwischen (betreutes Wohnen, Hausbesuche) werden übersprungen.</div>
+    ${(() => { const myE = new Set(blocks.map(b => b.einrichtungId)), andere = [...new Set(live('bloecke').filter(b => b.tag !== tag && myE.has(b.einrichtungId)).map(b => b.tag))].sort(); return andere.length ? `<div class="row" style="margin-top:8px;flex-wrap:wrap">${andere.map(t => `<button class="btn sm" data-a="tagkopie" data-t="${t}" data-n="${tag}">📋 ${TAGE[tag]} wie ${TAGE[t]} übernehmen</button>`).join('')}</div>` : ''; })()}</div>` : ''}</div>`;
   const shown = new Set(blocks.flatMap(b => blockPatients(b).map(p => p.id))), weitere = merkerAm(d).filter(m => !shown.has(m.patientId));
   if (weitere.length) h += `<div class="card"><h3>📌 Hinweise${blocks.length ? ' (nicht auf der Tour)' : ''}</h3>${weitere.map(m => merkerHTML(m, true)).join('')}</div>`;
   if (!blocks.length) h += `<div class="card mut">Für ${WTAG[parseISO(d).getDay()]} ist kein Tourplan angelegt (Mehr › Tourplan).</div>`;
@@ -1989,7 +2007,26 @@ const A = {
   ubend: d => { const u = byId('unterbrechungen', d.id); const dt = S.date || today(); put('unterbrechungen', { ...u, bis: addDays(dt, -1) < u.von ? u.von : addDays(dt, -1) }); render(); },
   mv: d => {
     const b = byId('bloecke', d.b), ids = blockPatients(b).map(p => p.id), i = ids.indexOf(d.id), j = i + Number(d.n);
-    if (j < 0 || j >= ids.length) return; [ids[i], ids[j]] = [ids[j], ids[i]]; setOrder(b, ids); render();
+    if (j < 0 || j >= ids.length) { // über den Blockrand: in den vorigen/nächsten Block derselben Einrichtung springen (andere Einrichtungen dazwischen werden übersprungen)
+      const dir = j < 0 ? -1 : 1, tb = nachbarBlock(b, byId('patienten', d.id), dir);
+      if (!tb) return toast(dir < 0 ? 'Steht schon ganz oben' : 'Steht schon ganz unten');
+      blockWechsel(d.id, b, tb, dir < 0);
+      if (DB.settings.sortSync !== false) for (const pb of partnerBloecke(b)) { const tb2 = nachbarBlock(pb, byId('patienten', d.id), dir); if (tb2 && (byId('patienten', d.id).bloecke || []).includes(pb.id)) blockWechsel(d.id, pb, tb2, dir < 0); }
+      toast(`${byId('patienten', d.id)?.kuerzel} → Block ${tb.start}–${tb.ende}`); render(); return;
+    }
+    [ids[i], ids[j]] = [ids[j], ids[i]]; setOrder(b, ids); render();
+  },
+  tagkopie: d => {
+    const von = Number(d.t), nach = Number(d.n);
+    if (!confirm(`Tour von ${WTAG[von % 7]} auf ${WTAG[nach % 7]} übertragen?\n\nAlle Patienten aus ${TAGE[von]} kommen in die passenden Blöcke am ${TAGE[nach]}, in derselben Reihenfolge. Patienten, die nur am ${TAGE[nach]} da sind, bleiben drin (hinten angehängt).`)) return;
+    let n = 0;
+    for (const eid of new Set(live('bloecke').filter(b => b.tag === nach).map(b => b.einrichtungId))) {
+      const A = rangBloecke(eid, von), B = rangBloecke(eid, nach);
+      B.forEach((dst, k) => { const src = A[k]; if (!src) return; const sp = blockPatients(src).map(p => p.id);
+        for (const pid of sp) { const q = byId('patienten', pid); if (!(q.bloecke || []).includes(dst.id)) { put('patienten', { ...q, bloecke: [...(q.bloecke || []).filter(x => !B.some(bb => bb.id === x)), dst.id] }); n++; } }
+        const rest = blockPatients(byId('bloecke', dst.id)).map(p => p.id).filter(x => !sp.includes(x)); put('bloecke', { ...byId('bloecke', dst.id), order: [...sp, ...rest] }); });
+    }
+    toast(`✓ ${TAGE[nach]} wie ${TAGE[von]} übernommen${n ? ` (${n} Patient${n > 1 ? 'en' : ''} neu eingeplant)` : ''}`, 5000); render();
   },
   mvpos: d => {
     const b = byId('bloecke', d.b), ids = blockPatients(b).map(p => p.id), i = ids.indexOf(d.id);
