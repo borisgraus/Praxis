@@ -130,7 +130,7 @@ table.vl td{border-bottom:1px solid var(--line);padding:6px 4px;vertical-align:t
    Aufbau: Hilfsfunktionen → Verschlüsselung/Speicher → Datenmodell →
            Fachlogik (Rezepte, Tour) → Druck/Fax → Ansichten → Aktionen
    ========================================================================= */
-const APP_VERSION = '0.27.0';
+const APP_VERSION = '0.27.1';
 const SCHEMA = 2;
 
 /* ---------- Hilfsfunktionen ---------- */
@@ -255,7 +255,27 @@ function put(c, obj) {
   obj.updatedAt = now();
   const i = DB[c].findIndex(x => x.id === obj.id);
   if (i < 0) DB[c].push(obj); else DB[c][i] = obj;
-  save(); return obj;
+  save();
+  if (c === 'rezepte' && obj.patientId && !adoptPending.has(obj.patientId)) { adoptPending.add(obj.patientId); queueMicrotask(() => { adoptPending.delete(obj.patientId); if (adoptOrphans(obj.patientId) && typeof render === 'function') render(); }); }
+  return obj;
+}
+const adoptPending = new Set();
+/* Behandlungen ohne (gültiges) Rezept nachträglich einem passenden Rezept zuordnen –
+   z. B. wenn am Tag der 1. Behandlung das neue Rezept noch nicht eingetragen war */
+function adoptOrphans(pid) {
+  const rs = live('rezepte').filter(r => r.patientId === pid && r.status !== 'abgeschlossen').sort(byDate);
+  if (!rs.length) return 0;
+  const ok = new Set(live('rezepte').map(r => r.id)); let n = 0;
+  const orphans = live('besuche').filter(v => v.patientId === pid && !v.hist && (!v.rezeptId || !ok.has(v.rezeptId))).sort(byDate);
+  for (const v of orphans.filter(v => v.status === 'da')) {
+    const t = rs.find(r => r.datum <= v.datum && rezDa(r).length < (Number(r.einheiten) || 0) && (!r.blanko || v.datum <= addDays(r.datum, 112))
+      && (r.blanko || !rezDa(r)[0] || v.datum <= addMon(rezDa(r)[0].datum, (Number(r.einheiten) || 0) <= 6 ? 3 : 6)));
+    if (t) { put('besuche', { ...v, rezeptId: t.id }); n++; }
+  }
+  for (const v of orphans.filter(v => v.status === 'abgesagt' || v.status === 'ausfall')) {
+    const t = rs.filter(r => r.datum <= v.datum).pop(); if (t) { put('besuche', { ...v, rezeptId: t.id }); n++; }
+  }
+  return n;
 }
 function del(c, id) { // „Grabstein“: Inhalt wird gelöscht, nur die ID bleibt für den Abgleich
   const i = DB[c].findIndex(x => x.id === id);
@@ -467,6 +487,7 @@ function datenPflege() { // ältere Blanko-Rezepte mit falscher Einheitenzahl re
   const pids = new Set();
   for (const r of live('rezepte')) if (r.blanko && !(Number(r.einheiten) >= 18)) { put('rezepte', { ...r, einheiten: blankoBE(r.diagnose), freq: Number(r.freq) || 2 }); pids.add(r.patientId); }
   for (const pid of pids) reassign(pid);
+  for (const pid of new Set(live('besuche').filter(v => !v.hist && v.status && !v.rezeptId).map(v => v.patientId))) adoptOrphans(pid);
   if (!DB.settings.min15) { for (const p of live('patienten')) if (!Number(p.minuten) || Number(p.minuten) === 20) put('patienten', { ...p, minuten: MIN_DEF }); setSettings({ min15: true }); }
   for (const p of live('patienten')) if (p.status === 'pausiert' && p.pauseBis && p.pauseBis <= today()) put('patienten', { ...p, status: 'aktiv', pauseBis: '' });
 }
@@ -2611,14 +2632,15 @@ function openKarteReview(x, pid) {
   const gruppen = []; for (const e of ok) { const g = gruppen[gruppen.length - 1]; if (g && g.k === e.k) g.ds.push(e); else gruppen.push({ k: e.k, ds: [e] }); }
   const txt = gruppen.map((g, i) => `${g.k ? 'Rezept' : 'ohne Klammer'} ${i + 1}: ${g.ds.map(e => de(e.iso)).join(' ')}`).join('\n');
   const zus = ok.filter(e => e.z), gestr = all.filter(e => e.gestrichen);
-  const erstRz = live('rezepte').filter(r => r.patientId === pid).sort(byDate)[0];
+  // Grenze = erste Behandlung, die schon in der App steht (nicht das VO-Datum – sonst fehlen Termine vom Vorgänger-Rezept)
+  const erstRz = live('besuche').filter(v => v.patientId === pid && !v.hist && v.status === 'da').sort(byDate)[0];
   openForm({ title: `📷 Alte Karteikarte · ${p.kuerzel}`, saveLabel: 'Als Verlauf übernehmen', obj: { txt, cut: !!erstRz }, fields: [
     { k: 'html', t: 'html', html: `<div class="mut" style="margin-bottom:8px">${ok.length} Daten in ${gruppen.length} Abschnitten erkannt (Lesesicherheit: ${esc(x.sicherheit)}). Eine Zeile = ein Rezept-Block (Klammer). <b>Bitte die Jahre prüfen</b> – die App hat sie aus der Reihenfolge rückwärts ab heute berechnet. Daten kannst du korrigieren, löschen oder ergänzen.</div>
       ${zus.length ? `<div class="mut">Mit Zusatz in Klammern (kommt als Notiz an den Termin): ${zus.map(e => `${de(e.iso)} (${esc(e.z)})`).join(', ')}</div>` : ''}
       ${gestr.length ? `<div class="mut">Durchgestrichen, nicht übernommen: ${gestr.map(e => esc(e.tm)).join(', ')}</div>` : ''}
       ${(x.notizen || []).length ? `<div class="mut">Notizen auf der Karte: ${x.notizen.map(esc).join(' · ')}</div>` : ''}` },
     { k: 'txt', l: 'Behandlungstage je Rezept-Block', t: 'textarea' },
-    ...(erstRz ? [{ k: 'cut', l: `Daten ab ${de(erstRz.datum)} weglassen (gehören zu den Rezepten, die schon in der App sind)`, t: 'check' }] : [])],
+    ...(erstRz ? [{ k: 'cut', l: `Daten ab ${de(erstRz.datum)} weglassen (ab da sind die Behandlungen schon in der App – doppelte Daten werden sowieso übersprungen)`, t: 'check' }] : [])],
     onSave: v => {
       const imp = Date.now().toString(36), zmap = new Map(ok.filter(e => e.z).map(e => [e.iso, e.z]));
       const have = new Set(live('besuche').filter(b => b.patientId === pid).map(b => b.datum)); let n = 0, sk = 0;
