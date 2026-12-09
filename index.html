@@ -116,7 +116,7 @@ table.vl td{border-bottom:1px solid var(--line);padding:6px 4px;vertical-align:t
    Aufbau: Hilfsfunktionen → Verschlüsselung/Speicher → Datenmodell →
            Fachlogik (Rezepte, Tour) → Druck/Fax → Ansichten → Aktionen
    ========================================================================= */
-const APP_VERSION = '0.12.0';
+const APP_VERSION = '0.12.1';
 const SCHEMA = 2;
 
 /* ---------- Hilfsfunktionen ---------- */
@@ -2074,8 +2074,31 @@ function kiReady() {
   if (DB.settings.kiKey) return true;
   toast('Für die Foto-Erkennung erst den Claude-API-Schlüssel eintragen.', 5000); S.tab = 'mehr'; S.view = null; openView({ type: 'sub', k: 'ki' }); return false;
 }
-function pickImages() {
-  return new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.multiple = true; i.onchange = () => res([...i.files]); i.click(); });
+function fileInput(cam) {
+  return new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; if (cam) i.setAttribute('capture', 'environment'); else i.multiple = true; i.onchange = () => res([...i.files]); i.oncancel = () => res([]); i.click(); });
+}
+function camAsk(n) {
+  return new Promise(res => {
+    const d = document.createElement('div'); d.className = 'busy';
+    d.innerHTML = `<div style="display:flex;flex-direction:column;gap:10px;min-width:260px">📷 ${n} Foto${n > 1 ? 's' : ''} aufgenommen
+      <button class="btn pri" data-r="go" style="background:#fff;color:#0f766e;font-weight:600">🔍 Jetzt erkennen</button>
+      <button class="btn" data-r="cam">📷 Noch ein Foto (z. B. 2. Seite)</button>
+      <button class="btn" data-r="gal">🖼 Aus Galerie dazunehmen</button>
+      <button class="btn" data-r="x" style="background:transparent;color:#fff;border-color:rgba(255,255,255,.5)">Abbrechen</button></div>`;
+    d.addEventListener('click', e => { const r = e.target.closest('[data-r]')?.dataset.r; if (r) { e.stopPropagation(); d.remove(); res(r); } });
+    document.body.appendChild(d);
+  });
+}
+async function pickImages() {
+  if (IS_PC) return fileInput(false);
+  let files = await fileInput(true);
+  while (files.length) {
+    const r = await camAsk(files.length);
+    if (r === 'go') return files;
+    if (r === 'x') return [];
+    files = files.concat(await fileInput(r === 'cam'));
+  }
+  return files;
 }
 async function prepImage(file) {
   let bmp; try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch { bmp = await createImageBitmap(file); }
