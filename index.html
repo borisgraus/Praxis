@@ -107,7 +107,7 @@ table.vl td{border-bottom:1px solid var(--line);padding:6px 4px;vertical-align:t
 .rzb.full{border-color:var(--ok)}
 .rzb.none{border-color:var(--bad);border-style:dashed}
 .rzb .dg span{cursor:pointer}
-.rzb>.row:first-child>.grow{flex:1 1 230px;min-width:0}
+.rzb>.row:first-child>.grow,.card>.row:first-child>.grow{flex:1 1 220px;min-width:0}
 .badge.b-bad,.badge.b-warn,.badge.b-blue{border-radius:10px}
 .btn.abg{background:var(--okbg);border-color:#86efac;color:#14532d}
 #print{display:none}
@@ -130,7 +130,7 @@ table.vl td{border-bottom:1px solid var(--line);padding:6px 4px;vertical-align:t
    Aufbau: Hilfsfunktionen → Verschlüsselung/Speicher → Datenmodell →
            Fachlogik (Rezepte, Tour) → Druck/Fax → Ansichten → Aktionen
    ========================================================================= */
-const APP_VERSION = '0.21.1';
+const APP_VERSION = '0.24.0';
 const SCHEMA = 2;
 
 /* ---------- Hilfsfunktionen ---------- */
@@ -243,6 +243,7 @@ function migrate(db) {
   db.settings = { ...SET_DEF, ...(db.settings || {}) };
   // feste IDs, damit zwei Geräte beim Sync keine Doppelten erzeugen; gelöschte bleiben gelöscht (Grabstein behält die ID)
   for (const [id, kurz, text, pos, gkv, beihilfe, hp, typ] of SEED_LEISTUNGEN) if (!db.leistungen.some(l => l.id === id)) db.leistungen.push({ id, kurz, text, pos, gkv, gkvNeu: '', beihilfe, hp, typ, updatedAt: now() });
+  if (!db.massnahmen.some(m => m.id === 'M-ATEM' || (!m.deleted && /atem/i.test(m.kurz || '')))) db.massnahmen.push({ id: 'M-ATEM', kurz: 'Atemtherapie', satz: 'Atemtherapie', pos: 50, updatedAt: now() });
   if (db.schema < 2) db.schema = 2;
   // Künftige Schema-Änderungen hier: if (db.schema < 2) { … ; db.schema = 2; }
   return db;
@@ -466,9 +467,78 @@ function datenPflege() { // ältere Blanko-Rezepte mit falscher Einheitenzahl re
   const pids = new Set();
   for (const r of live('rezepte')) if (r.blanko && !(Number(r.einheiten) >= 18)) { put('rezepte', { ...r, einheiten: blankoBE(r.diagnose), freq: Number(r.freq) || 2 }); pids.add(r.patientId); }
   for (const pid of pids) reassign(pid);
+  if (!DB.settings.min15) { for (const p of live('patienten')) if (!Number(p.minuten) || Number(p.minuten) === 20) put('patienten', { ...p, minuten: MIN_DEF }); setSettings({ min15: true }); }
   for (const p of live('patienten')) if (p.status === 'pausiert' && p.pauseBis && p.pauseBis <= today()) put('patienten', { ...p, status: 'aktiv', pauseBis: '' });
 }
 function blankoFix(v) { if (v.blanko) { if (!(Number(v.einheiten) >= 18)) v.einheiten = blankoBE(v.diagnose); if (!Number(v.freq)) v.freq = 2; } return v; }
+const MIN_DEF = 15; // Standard-Minuten pro Patient in der Zeitkette
+const FOLGE_AB = 4; // ab 4 offenen Behandlungen Folgerezept anfordern
+/* ---------- Rezeptbedarf je Einrichtung (für Heimleitung / PDL) ---------- */
+function rzBedarf(p) {
+  if (p.status !== 'aktiv') return null;
+  const r = currentRezept(p);
+  if (!r) return { r: null, txt: 'kein Rezept' };
+  if (hasNewer(p, r)) return null;
+  if (r.status === 'abgeschlossen') return { r, txt: r.abbruch ? 'Rezept beendet' : 'Rezept abgeschlossen' };
+  const ri = rezeptInfo(r), t = [];
+  if (ri.rest <= 0) t.push('Rezept voll');
+  else if (ri.rest <= (r.blanko ? 3 : FOLGE_AB)) t.push(`noch ${ri.rest} Behandlung${ri.rest > 1 ? 'en' : ''}`);
+  if (ri.gueltigBis && ri.rest > 0) { const l = diffDays(today(), ri.gueltigBis); if (l <= 21) t.push(l < 0 ? `abgelaufen ${de(ri.gueltigBis)}` : `gültig bis ${de(ri.gueltigBis)}`); }
+  return t.length ? { r, ri, txt: t.join(' · ') } : null;
+}
+function arztK(a) { if (!a) return ''; if (a.kurz) return a.kurz; const w = String(a.name || '').split(/\s+/).filter(Boolean); return [...w.filter(x => /^(Dr|Prof)\.?$/i.test(x)), w[w.length - 1]].join(' '); }
+function bedarfListe(eid) {
+  return live('patienten').filter(p => (!eid || p.einrichtungId === eid)).map(p => ({ p, b: rzBedarf(p) })).filter(x => x.b)
+    .sort((a, b) => String(a.p.bereichId).localeCompare(b.p.bereichId) || String(a.p.name || a.p.kuerzel).localeCompare(b.p.name || b.p.kuerzel));
+}
+function bedarfText(eid) {
+  const e = byId('einrichtungen', eid), st = DB.settings, L = bedarfListe(eid), out = [`Rezeptanforderung – ${e?.name || 'alle'} · Stand ${de(today(), 1)}`, `${st.praxis ? st.praxis + ' – ' : ''}${st.name || ''}${st.tel ? ' · Tel. ' + st.tel : ''}`, ''];
+  let lastB = null;
+  for (const { p, b } of L) {
+    const bn = e?.bereiche.find(x => x.id === p.bereichId)?.name || '';
+    if (bn !== lastB && e?.bereiche.length > 1) { out.push(`${bn}:`); lastB = bn; }
+    const a = byId('aerzte', b.r?.arztId || p.arztId);
+    out.push(`- ${p.name || p.kuerzel}${p.vorname ? ', ' + p.vorname : ''}${p.zimmer ? ' (Zi. ' + p.zimmer + ')' : ''}: ${b.r ? rzWunsch(b.r) : '12x KG mit Hausbesuch'}${a ? ' – ' + arztK(a) : ''}`);
+  }
+  out.push('', 'Bitte die Folgeverordnungen beim jeweiligen Hausarzt anfordern. Vielen Dank!');
+  return out.join('\n');
+}
+function renderBedarf(eid) {
+  const { c, x } = newPage(200), e = byId('einrichtungen', eid), st = DB.settings, L = bedarfListe(eid);
+  setF(x, 15, { b: 1 }); x.fillText(`Rezeptanforderung – ${e?.name || 'alle Einrichtungen'}`, 20, 24);
+  setF(x, 10); x.fillText(`Stand ${de(today(), 1)} · ${st.praxis ? st.praxis + ' – ' : ''}${st.name || ''}${st.tel ? ' · Tel. ' + st.tel : ''}`, 20, 31);
+  let y = 42; setF(x, 9.5, { b: 1 });
+  const col = [20, 64, 78, 124, 158]; ['Patient', 'Zimmer', 'Benötigt', 'Arzt', 'Hinweis'].forEach((h, i) => x.fillText(h, col[i], y)); y += 2; x.fillRect(20, y, 170, 0.3); y += 6;
+  let lastB = null;
+  for (const { p, b } of L) {
+    if (y > 280) break;
+    const bn = e?.bereiche.find(q => q.id === p.bereichId)?.name || '';
+    if (bn !== lastB && e?.bereiche.length > 1) { setF(x, 10, { b: 1 }); x.fillText(bn, 20, y); y += 6; lastB = bn; }
+    const a = byId('aerzte', b.r?.arztId || p.arztId), cut = (t, w) => { t = String(t || ''); while (t && x.measureText(t).width > w) t = t.slice(0, -2) + '…'; return t; };
+    setF(x, 9.5); x.fillText(cut(`${p.name || p.kuerzel}${p.vorname ? ', ' + p.vorname : ''}`, 42), col[0], y); x.fillText(cut(p.zimmer, 12), col[1], y);
+    x.fillText(cut(b.r ? rzWunsch(b.r) : '12x KG mit Hausbesuch', 44), col[2], y); x.fillText(cut(arztK(a), 32), col[3], y); x.fillText(cut(b.txt.replace(/Behandlung(en)?/, 'BE'), 34), col[4], y);
+    y += 2.2; x.fillStyle = '#ddd'; x.fillRect(20, y, 170, 0.2); x.fillStyle = '#000'; y += 5.3;
+  }
+  if (!L.length) { setF(x, 11); x.fillText('Zurzeit braucht niemand ein neues Rezept.', 20, y); }
+  return c;
+}
+function bedarfHTML() {
+  const eid = S.view.eid || '', e = byId('einrichtungen', eid), L = bedarfListe(eid);
+  const offen = L.filter(x => !x.p.heimInfo || (x.b.r && x.p.heimInfo < x.b.r.datum)).length;
+  let lastB = null;
+  return `<div class="row" style="margin-bottom:10px">${backBtn()}<h2 class="grow" style="margin:0">📋 Rezepte anfordern</h2></div>
+  <div class="card"><label class="f">Einrichtung<select data-ch="bedarfE" style="display:block;width:100%;margin-top:4px;font-size:16px;padding:10px;border:1px solid var(--line);border-radius:10px"><option value="">alle</option>${live('einrichtungen').map(x => `<option value="${x.id}"${x.id === eid ? ' selected' : ''}>${esc(x.name)} (${bedarfListe(x.id).length})</option>`).join('')}</select></label>
+    <div class="mut">Patienten mit höchstens ${FOLGE_AB} offenen Behandlungen, vollem oder bald ablaufendem Rezept, oder ohne Rezept. Verschwinden automatisch, sobald das neue Rezept eingetragen ist.</div></div>
+  <div class="card">${L.map(({ p, b }) => { const bn = e?.bereiche.find(x => x.id === p.bereichId)?.name || ''; const head = e && e.bereiche.length > 1 && bn !== lastB ? `<h3 style="margin:10px 0 4px">${esc(bn)}</h3>` : ''; lastB = bn;
+    const a = byId('aerzte', b.r?.arztId || p.arztId), info = p.heimInfo && (!b.r || p.heimInfo >= b.r.datum);
+    return head + `<div class="li"><div class="grow" data-a="openp" data-id="${p.id}" style="cursor:pointer">${pLabel(p)}${p.zimmer ? ` <span class="mut">Zi. ${esc(p.zimmer)}</span>` : ''}<br><span class="mut">${esc(b.r ? rzWunsch(b.r) : '12x KG mit Hausbesuch')}${a ? ' · ' + esc(arztK(a)) : ''}</span> <span class="badge b-warn">${esc(b.txt)}</span>${rzAngefragt(p, b.r) ? `<span class="badge b-ok">📠 Arzt ${de(rzAngefragt(p, b.r))}</span>` : ''}</div>
+      <button class="btn sm${info ? ' abg' : ''}" data-a="heiminfo" data-id="${p.id}" title="Heim/PDL Bescheid gesagt">${info ? `✓ ${de(p.heimInfo)}` : '☐ Heim informiert'}</button></div>`; }).join('') || '<div class="mut">Zurzeit braucht niemand ein neues Rezept 👍</div>'}</div>
+  ${L.length ? `<div class="actions"><button class="btn pri grow" data-a="bedarfprint">🖨 Liste für PDL drucken</button><button class="btn" data-a="bedarfcopy">📋 Text</button>${offen ? `<button class="btn" data-a="heimalle">☑ alle informiert</button>` : ''}</div>
+  <p class="mut">Tipp: Die Liste enthält Namen – am besten ausgedruckt übergeben statt per Messenger schicken.</p>` : ''}`;
+}
+const UNT = { pflege: 'Pflegepersonal', angeh: 'Angehörige', betreuer: 'Betreuer/in' };
+function uFehlt(r) { const p = byId('patienten', r.patientId); return !!(p?.unterschrift && UNT[p.unterschrift] && !r.uVermerkt); }
+function uCheck(r) { return !uFehlt(r) || confirm(`✍ Unterschrift durch ${UNT[byId('patienten', r.patientId).unterschrift]}: Ist das auf dem Rezept vermerkt?\n\nOK = ja, vermerkt (wird abgehakt) · Abbrechen = erst vermerken`) && (put('rezepte', { ...byId('rezepte', r.id), uVermerkt: true }), true); }
 const ABBRUCH = ['Patient verstorben', 'mangelnde Compliance', 'persönliche Gründe des Patienten', 'Patient wünscht Therapiepause', 'Therapieziel vorzeitig erreicht', 'Krankenhaus / Reha / Pflegeheim', 'Umzug / Wechsel des Therapeuten', 'Sonstiges'];
 const ABBRUCH_RAUS = ['Patient verstorben', 'mangelnde Compliance', 'persönliche Gründe des Patienten', 'Therapieziel vorzeitig erreicht', 'Umzug / Wechsel des Therapeuten'];
 const ABBRUCH_PAUSE = ['Patient wünscht Therapiepause', 'Krankenhaus / Reha / Pflegeheim'];
@@ -498,6 +568,7 @@ function rezeptAbbruch(r) {
     { k: 'weiter', l: 'Wie geht es mit dem Patienten weiter?', t: 'select', o: [['auto', 'automatisch passend zum Grund'], ['aktiv', '▶ bleibt in der Tour (neues Rezept kommt)'], ['pause', '⏸ pausieren bis … – danach automatisch wieder in der Tour'], ['archiv', '🗄 komplett raus (archivieren, Daten bleiben gespeichert)']] },
     { k: 'pauseBis', l: 'Pause bis (nur bei ⏸)', t: 'date' }],
     onSave: v => {
+      if (v.abgabe && !uCheck(r)) return false; r = byId('rezepte', r.id);
       put('rezepte', { ...r, status: 'abgeschlossen', abbruch: { datum: v.datum, grund: v.grund, notiz: v.notiz || '' }, ...(v.abgabe ? { abgegebenAm: today() } : {}) });
       let w = v.weiter;
       if (w === 'auto') w = ABBRUCH_RAUS.includes(v.grund) ? 'archiv' : ABBRUCH_PAUSE.includes(v.grund) ? 'pause' : 'aktiv';
@@ -545,11 +616,11 @@ function rezeptInfo(r, d = today()) {
     if (rest <= 0) w.push({ lvl: 'bad', txt: `🚦 Ampel grün aufgebraucht (${r.einheiten} BE) – weitere BE −9 %` });
     else if (rest <= 3) w.push({ lvl: 'warn', txt: `🚦 Noch ${rest} BE im grünen Bereich` });
   } else if (rest <= 0) w.push({ lvl: 'warn', txt: 'Rezept voll' });
-  else if (rest <= 3) w.push({ lvl: 'warn', txt: `Noch ${rest} – Folge-VO anfordern` });
+  else if (rest <= FOLGE_AB) w.push({ lvl: 'warn', txt: `Noch ${rest} – Folge-VO anfordern` });
   const freq = Number(r.freq) || 1;
   let bisVor = rest > 0 ? addDays(d, Math.ceil(rest / freq * 7)) : last;
   if (gueltigBis && bisVor > gueltigBis) bisVor = gueltigBis;
-  const folge = rest <= 3 || (gueltigBis && diffDays(d, gueltigBis) <= 21);
+  const folge = rest <= (r.blanko ? 3 : FOLGE_AB) || (gueltigBis && diffDays(d, gueltigBis) <= 21);
   return { used, rest, first, last, beginnBis, blankoBis, gueltigBis, w, bisVor, folge };
 }
 function rezeptFehler(r, d) {
@@ -652,6 +723,7 @@ function rezeptKarteHTML(pid) {
       ${r.bericht ? '<span class="badge b-blue">+ Bericht</span>' : ''}<span class="badge${voll ? ' b-ok' : ''}">${voll ? '✓ ' : ''}${ri.used}/${r.einheiten}</span>${r.status === 'abgeschlossen' ? (r.abbruch ? '<span class="badge b-warn">⏹ abgebr.</span>' : '<span class="badge">abgeschl.</span>') : ''}</div>
       ${voll ? '' : ri.w.filter(w => w.lvl === 'bad' || w.lvl === 'warn').map(wBadge).join('')}
       <div class="dg">${r.blanko && da.length ? `<span title="Physiotherapeutische Diagnostik – am 1. Termin vor der Behandlung, eigene Zeile auf der Rückseite"><b>PD</b> ${de(da[0].datum)}</span>` : ''}${(() => { const pz = new Map((isGKV(r) && !r.blanko ? pausenOf(r) : []).map(x => [x.von, x])); return da.map((v, j) => `<span data-a="editvisit" data-id="${v.id}"><b>${j + 1}.</b> ${de(v.datum)}</span>${(x => x ? `<span data-a="pausecode" data-id="${r.id}" data-k="${x.von}" style="cursor:pointer;${x.code ? '' : 'background:#fee2e2;color:#991b1b;'}" title="Pause ${x.g} Tage – antippen für Vermerk">⏸ ${x.g} T. · ${x.code ? `<b>${x.code}</b>${x.auto ? ' (KH)' : ''}` : '<b>Vermerk?</b>'}</span>` : '')(pz.get(v.datum))}`).join(''); })() || '<span class="out">–</span>'}</div>
+      ${(pp => pp?.unterschrift && UNT[pp.unterschrift] ? `<div style="margin-top:6px"><button class="btn sm${r.uVermerkt ? ' abg' : ''}" data-a="uverm" data-id="${r.id}" style="${r.uVermerkt ? '' : 'background:var(--warnbg);border-color:#f5d08a;color:#78350f'}" title="Antippen zum Abhaken">✍ Unterschrift durch ${UNT[pp.unterschrift]} · ${r.uVermerkt ? '✓ auf dem Rezept vermerkt' : '☐ auf dem Rezept vermerken!'}</button></div>` : '')(byId('patienten', r.patientId))}
       <div class="row" style="margin-top:8px">${i > 0 && da.length ? `<button class="btn sm" data-a="mvvisit" data-id="${da[0].id}" data-to="${rs[i - 1].id}" title="Ersten Termin dem vorherigen Rezept zuordnen">⬆ 1. Termin</button>` : ''}${i < rs.length - 1 && da.length ? `<button class="btn sm" data-a="mvvisit" data-id="${da[da.length - 1].id}" data-to="${rs[i + 1].id}" title="Letzten Termin dem nächsten Rezept zuordnen">⬇ letzter Termin</button>` : ''}
       ${rzGeldHTML(r)}<span class="grow"></span>${!voll && r.status !== 'abgeschlossen' ? `<button class="btn sm" data-a="rzabbruch" data-id="${r.id}" title="Rezept vorzeitig beenden (verstorben, Compliance, Pause …)">⏹</button>` : ''}<button class="btn sm" data-a="scanback" data-id="${r.id}" title="Rückseite/Karteikarte abfotografieren – Behandlungstage übernehmen">📷</button><button class="btn sm" data-a="rzcopy" data-id="${r.id}" title="Termine kopieren">📋</button><button class="btn sm" data-a="rzprint" data-id="${r.id}" title="Nachweis drucken">🖨</button><button class="btn sm" data-a="editrz" data-id="${r.id}">✎</button></div></div>`;
   }).join('');
@@ -941,6 +1013,7 @@ function viewHTML() {
     if (v.type === 'patient') return patientHTML(v.id);
     if (v.type === 'bericht') return berichtHTML();
     if (v.type === 'fax') return faxHTML();
+    if (v.type === 'bedarf') return bedarfHTML();
     if (v.type === 'rechnung') return rechnungHTML();
     if (v.type === 'vertrag') return vertragHTML(v.id);
     if (v.type === 'monat') return monatHTML();
@@ -1007,11 +1080,11 @@ function heuteHTML() {
     for (const p of ps) {
       const ub = openUb(p.id, d), v = vis.find(v => v.patientId === p.id);
       let zeit = '';
-      if (!ub) { const m = Number(p.minuten) || 20; zeit = `${m2t(t)}–${m2t(t + m)}`; t += m; }
+      if (!ub) { const m = Number(p.minuten) || MIN_DEF; zeit = `${m2t(t)}–${m2t(t + m)}`; t += m; }
       rows += rowHTML(p, b, d, v, ub, zeit);
     }
-    const over = t - t2m(b.ende);
-    h += `<div class="card"><div class="row"><div class="grow"><b>${esc(b.start)}–${esc(b.ende)}</b> · ${esc(e?.name || '?')} ${kapazitaet(e, b.tag)}${b.label ? ` <span class="mut">(${esc(b.label)})</span>` : ''}</div><span class="mut">${ps.length} Pat.</span></div>
+    const over = t - t2m(b.ende), belegt = t - t2m(b.start), dauer = t2m(b.ende) - t2m(b.start);
+    h += `<div class="card"><div class="row"><div class="grow"><b>${esc(b.start)}–${esc(b.ende)}</b> · ${esc(e?.name || '?')} ${kapazitaet(e, b.tag)}${b.label ? ` <span class="mut">(${esc(b.label)})</span>` : ''}</div>${(n => e?.typ !== 'hb' && n ? `<button class="btn sm" data-a="anford" data-e="${e.id}" style="min-height:30px;padding:2px 8px;background:var(--warnbg);border-color:#f5d08a">📋 ${n} Rezept${n > 1 ? 'e' : ''} anfordern</button>` : '')(e ? bedarfListe(e.id).length : 0)}<span class="mut">${ps.length} Pat. · ${belegt}/${dauer} Min.</span></div>
       ${over > 0 ? `<div class="overflow">⚠ Plan überzieht um ${over} Min.</div>` : ''}
       ${rows || '<div class="mut" style="padding:8px 0">Noch keine Patienten in diesem Block.</div>'}
       <div class="row" style="margin-top:8px;border-top:1px solid var(--line);padding-top:8px"><button class="btn sm" data-a="blockadd" data-b="${b.id}">+ Patient</button>${ps.length ? `<button class="btn sm" data-a="alleda" data-b="${b.id}">✓ Alle offenen = Da</button>` : ''}<span class="grow mut" style="text-align:right">🔁 jeden ${WTAG[b.tag % 7]}</span></div></div>`;
@@ -1025,10 +1098,10 @@ function rowHTML(p, b, d, v, ub, zeit) {
   const badges = r ? `<span class="badge${ri.rest <= 3 ? ' b-warn' : ''}">${esc(r.heilmittel)} ${ri.used}/${r.einheiten}</span>` + ri.w.filter(w => !/voll|Noch/.test(w.txt)).map(wBadge).join('') : `<span class="badge b-bad">kein gültiges Rezept</span>`;
   const am = ampel(p);
   const pdHeute = r?.blanko && (ri.used === 0 || (v?.status === 'da' && ri.first === d));
-  const extra = (pdHeute ? '<span class="badge b-blue">🩺 1. Termin: erst PD, dann Behandlung – 2 Zeilen unterschreiben</span>' : '') + (p.iso ? '<span class="badge b-bad">⚠ ISO / infektiös</span>' : '') + (am ? wBadge(am) : '') + (p.sturz === 'hoch' ? '<span class="badge b-bad">Sturz ↑</span>' : '') + (p.hilfsmittel ? `<span class="badge">${esc(p.hilfsmittel)}</span>` : '') + (p.kostentraeger && p.kostentraeger !== 'GKV' ? `<span class="badge b-blue">${esc(p.kostentraeger)}</span>` : '');
+  const extra = (UNT[p.unterschrift] ? `<span class="badge">✍ ${UNT[p.unterschrift]} unterschreibt</span>` : '') + (pdHeute ? '<span class="badge b-blue">🩺 1. Termin: erst PD, dann Behandlung – 2 Zeilen unterschreiben</span>' : '') + (p.iso ? '<span class="badge b-bad">⚠ ISO / infektiös</span>' : '') + (am ? wBadge(am) : '') + (p.sturz === 'hoch' ? '<span class="badge b-bad">Sturz ↑</span>' : '') + (p.hilfsmittel ? `<span class="badge">${esc(p.hilfsmittel)}</span>` : '') + (p.kostentraeger && p.kostentraeger !== 'GKV' ? `<span class="badge b-blue">${esc(p.kostentraeger)}</span>` : '');
   const B = (s, cls, txt, title) => `<button class="${cls}${st === s ? ' on' : ''}" data-a="quit" data-id="${p.id}" data-s="${s}" title="${title}">${txt}</button>`;
   return `<div class="pt${st === 'da' ? ' done' : ''}"><div class="row"><span class="zeit">${zeit}</span><a class="grow" data-a="openp" data-id="${p.id}">${pLabel(p)}</a>
-    ${S.sort ? `<button class="btn sm" data-a="mv" data-b="${b.id}" data-id="${p.id}" data-n="-1">▲</button><button class="btn sm" data-a="mv" data-b="${b.id}" data-id="${p.id}" data-n="1">▼</button><button class="btn sm danger" data-a="rmblock" data-b="${b.id}" data-id="${p.id}" title="Aus diesem Block entfernen">✕</button>` : `<button class="btn sm" data-a="merknew" data-id="${p.id}" data-d="${d}" title="Hinweis für einen Tag (kommt nicht, mitbringen …)">📌</button><button class="btn sm" data-a="note" data-id="${p.id}" title="Notiz für heute">✎${v?.notiz ? ' •' : ''}</button>`}</div>
+    ${S.sort ? '' : `<button class="btn sm" data-a="merknew" data-id="${p.id}" data-d="${d}" title="Hinweis für einen Tag (kommt nicht, mitbringen …)">📌</button><button class="btn sm" data-a="note" data-id="${p.id}" title="Notiz für heute">✎${v?.notiz ? ' •' : ''}</button>`}</div>${S.sort ? `<div class="row" style="margin:6px 0 2px;justify-content:flex-end"><span class="mut grow">Dauer:</span><button class="btn sm" data-a="pmin" data-id="${p.id}" data-n="-5" title="5 Minuten weniger">−</button><span class="mut" style="min-width:34px;text-align:center">${Number(p.minuten) || MIN_DEF}′</span><button class="btn sm" data-a="pmin" data-id="${p.id}" data-n="5" title="5 Minuten mehr">+</button><button class="btn sm" data-a="mv" data-b="${b.id}" data-id="${p.id}" data-n="-1">▲</button><button class="btn sm" data-a="mv" data-b="${b.id}" data-id="${p.id}" data-n="1">▼</button><button class="btn sm danger" data-a="rmblock" data-b="${b.id}" data-id="${p.id}" title="Aus diesem Block entfernen">✕</button></div>` : ''}
     <div>${badges}${extra}${!r || (ri.folge && !hasNewer(p, r)) ? ` <button class="btn sm" data-a="folgerz" data-id="${p.id}" style="min-height:30px;padding:2px 8px">+ neues Rezept</button>` : ''}</div>${v?.notiz ? `<div class="mut">📝 ${esc(v.notiz)}</div>` : ''}${merkerAm(d, p.id).map(m => merkerHTML(m)).join('')}
     <div class="qbtns">${B('da', 'q-da', '✓ Da', 'Behandelt')}${B('abgesagt', 'q-ab', 'Absage', 'Patient hat abgesagt')}${B('ausfall', 'q-au', 'Ausfall', 'Ausfall wegen Pflege/Krankheit')}
     <button data-a="ub" data-id="${p.id}" data-t="kh" title="Krankenhaus – Unterbrechung beginnt">🏥</button><button data-a="ub" data-id="${p.id}" data-t="pause" title="Therapiepause beginnt">⏸️</button></div></div>`;
@@ -1037,18 +1110,25 @@ function rowHTML(p, b, d, v, ub, zeit) {
 /* ---------- Ansicht: Patienten ---------- */
 function patientenHTML() {
   return `<div class="card"><div class="row"><input class="grow" style="font-size:16px;padding:10px;border:1px solid var(--line);border-radius:10px" placeholder="Suchen (Kürzel oder Name) …" value="${esc(S.q)}" data-in="q">
-    <button class="btn pri" data-a="scan">📷 Rezept</button><button class="btn" data-a="newp">+ Patient</button></div></div><div id="plist">${plistHTML()}</div>`;
+    <button class="btn pri" data-a="scan">📷 Rezept</button><button class="btn" data-a="newp">+ Patient</button></div>
+    <div class="chips" style="margin-top:8px">${(() => { const akt = live('patienten').filter(p => p.status === 'aktiv'); const chip = (k, l, n) => `<button class="chip${(S.pf || '') === k ? ' auto' : ''}" data-a="pf" data-k="${k}" style="${(S.pf || '') === k ? 'background:var(--pri);color:#fff;border-color:var(--pri)' : ''}">${esc(l)} <b>${n}</b></button>`;
+      return chip('', 'Alle', akt.length) + live('einrichtungen').map(e => chip(e.id, e.name, akt.filter(p => p.einrichtungId === e.id).length)).join(''); })()}</div>
+    <div class="mut" style="margin-top:4px">Zahl = aktive Patienten (in der Tour)</div></div><div id="plist">${plistHTML()}</div>`;
 }
 function plistHTML() {
   const q = S.q.toLowerCase();
   const alle = live('patienten').filter(p => !q || `${p.kuerzel} ${p.name} ${p.vorname}`.toLowerCase().includes(q));
   const ps = alle.filter(p => p.status !== 'archiv'), arch = alle.filter(p => p.status === 'archiv').sort((a, b) => String(a.kuerzel).localeCompare(b.kuerzel));
   const ein = live('einrichtungen'); let h = '';
-  const groups = [...ein.map(e => [e.name, ps.filter(p => p.einrichtungId === e.id), e]), ['Ohne Einrichtung', ps.filter(p => !byId('einrichtungen', p.einrichtungId)), null]];
+  const groups = [...ein.map(e => [e.name, ps.filter(p => p.einrichtungId === e.id), e]), ['Ohne Einrichtung', ps.filter(p => !byId('einrichtungen', p.einrichtungId)), null]].filter(g => !S.pf || g[2]?.id === S.pf);
   for (const [name, list, e] of groups) {
     if (!list.length) continue;
     list.sort((a, b) => (a.status === 'aktiv' ? 0 : 1) - (b.status === 'aktiv' ? 0 : 1) || String(a.kuerzel).localeCompare(b.kuerzel));
-    h += `<div class="card"><h3>${esc(name)} · ${list.length}</h3>${list.map(p => {
+    const nb = e ? bedarfListe(e.id).length : 0;
+    const akt = list.filter(p => p.status === 'aktiv'), sonst = list.length - akt.length;
+    const proHaus = e && e.bereiche.length > 1 ? e.bereiche.map(bb => [bb.name, akt.filter(p => p.bereichId === bb.id).length]).filter(x => x[1]).map(([n, c]) => `${esc(n)} <b>${c}</b>`).join(' · ') : '';
+    const proTag = e ? [...new Set(live('bloecke').filter(bb => bb.einrichtungId === e.id).map(bb => bb.tag))].sort().map(tg => { const ids = new Set(); live('bloecke').filter(bb => bb.tag === tg && bb.einrichtungId === e.id).forEach(bb => blockPatients(bb).forEach(x => ids.add(x.id))); return `${TAGE[tg]} <b>${ids.size}</b>${e.kapazitaet ? '/' + e.kapazitaet : ''}`; }).join(' · ') : '';
+    h += `<div class="card"><div class="row"><h3 class="grow" style="margin:0">${esc(name)} · ${akt.length} aktiv${sonst ? ` <span class="mut" style="text-transform:none;font-weight:400">(+${sonst} pausiert/Warteliste)</span>` : ''}</h3>${nb ? `<button class="btn sm" data-a="anford" data-e="${e.id}" style="min-height:30px;padding:2px 8px">📋 ${nb} Rezept${nb > 1 ? 'e' : ''} anfordern</button>` : ''}</div>${proHaus || proTag ? `<div class="mut" style="margin:4px 0 6px">${proHaus}${proHaus && proTag ? '<br>' : ''}${proTag ? 'Tour: ' + proTag : ''}</div>` : ''}${list.map(p => {
       const r = currentRezept(p), ri = r ? rezeptInfo(r) : null, ber = e?.bereiche.find(x => x.id === p.bereichId);
       return `<div class="li" data-a="openp" data-id="${p.id}" style="cursor:pointer"><div class="grow">${pLabel(p)} <span class="mut">${esc(ber?.name || '')}${p.zimmer ? ' · Zi. ' + esc(p.zimmer) : ''}</span><br>
         ${p.status !== 'aktiv' ? `<span class="badge b-warn">${p.status === 'pausiert' ? `⏸ pausiert${p.pauseBis ? ' bis ' + de(p.pauseBis) : ''}` : esc(p.status)}</span>` : ''}${p.iso ? '<span class="badge b-bad">ISO</span>' : ''}${(a => a ? wBadge(a) : '')(ampel(p))}${r ? `<span class="badge">${esc(r.heilmittel)} ${ri.used}/${r.einheiten}</span>${ri.w.map(wBadge).join('')}` : '<span class="badge b-bad">kein Rezept</span>'}</div><span class="mut">›</span></div>`;
@@ -1074,7 +1154,7 @@ function patientHTML(id) {
     ${(p.aufnahme || []).length < AUFNAHME.length && byId('einrichtungen', p.einrichtungId)?.typ === 'heim' ? `<div class="mut" style="margin-top:4px">Aufnahme-Check ${(p.aufnahme || []).length}/${AUFNAHME.length} (✎ Bearbeiten)</div>` : ''}
     ${p.vertrag ? `<div class="mut">📝 Vertrag vom ${de(p.vertrag.datum, 1)} · ${esc(vertragArtText(p.vertrag.art))}</div>` : ''}
     <div style="margin-top:6px"><span class="badge">${esc(p.kostentraeger || 'GKV')}</span>${p.status !== 'aktiv' ? `<span class="badge b-warn">${p.status === 'pausiert' ? `⏸ pausiert${p.pauseBis ? ' bis ' + de(p.pauseBis) : ''}` : p.status === 'archiv' ? '🗄 archiviert' : esc(p.status)}</span><button class="btn sm" data-a="preakt" data-id="${p.id}" style="min-height:28px;padding:2px 8px">▶ wieder aufnehmen</button>` : `<button class="btn sm" data-a="pstatus" data-id="${p.id}" style="min-height:28px;padding:2px 8px" title="Aus der Tour nehmen: pausieren oder archivieren">⏸ / 🗄</button>`}<span class="badge ${p.sturz === 'hoch' ? 'b-bad' : p.sturz === 'mittel' ? 'b-warn' : 'b-ok'}">Sturz: ${esc(p.sturz || '–')}</span>${p.hilfsmittel ? `<span class="badge">${esc(p.hilfsmittel)}</span>` : ''}</div>
-    <table class="vl" style="margin-top:8px">${reAdr(p) ? `<tr><td class="mut">Rechnung an</td><td>${esc(reAdr(p))}</td></tr>` : ''}<tr><td class="mut">Arzt</td><td>${esc(a?.name || '–')}</td></tr><tr><td class="mut">Behandlungsplan</td><td>${esc(plan || '–')}</td></tr><tr><td class="mut">Tourplätze</td><td>${esc(bl || '–')} · ${p.minuten || 20} Min.</td></tr>${p.notiz ? `<tr><td class="mut">Notiz</td><td>${esc(p.notiz)}</td></tr>` : ''}</table></div>
+    <table class="vl" style="margin-top:8px">${reAdr(p) ? `<tr><td class="mut">Rechnung an</td><td>${esc(reAdr(p))}</td></tr>` : ''}<tr><td class="mut">Arzt</td><td>${esc(a?.name || '–')}</td></tr><tr><td class="mut">Behandlungsplan</td><td>${esc(plan || '–')}</td></tr><tr><td class="mut">Tourplätze</td><td>${esc(bl || '–')} · ${p.minuten || MIN_DEF} Min.</td></tr>${p.notiz ? `<tr><td class="mut">Notiz</td><td>${esc(p.notiz)}</td></tr>` : ''}</table></div>
   ${(() => { const ms = live('merker').filter(m => m.patientId === id && !m.erledigt && (m.offen || (m.bis || m.datum) >= today())).sort((a, b) => a.datum < b.datum ? -1 : 1);
     return `<div class="card"><div class="row"><h3 class="grow">📌 Hinweise</h3><button class="btn sm" data-a="merknew" data-id="${id}">+ Hinweis</button></div>${ms.map(m => merkerHTML(m).replace('<span class="grow"', `<span class="badge">${de(m.datum)}</span><span class="grow"`)).join('') || '<div class="mut">Nichts vorgemerkt.</div>'}</div>`; })()}
   <div class="card"><div class="row"><h3 class="grow">Rezepte &amp; Behandlungstage</h3><button class="btn sm" data-a="scan" data-id="${id}" title="Neues Rezept abfotografieren">📷</button>${rz.length ? `<button class="btn sm pri" data-a="folgerz" data-id="${id}">⚡ Folgerezept</button>` : ''}<button class="btn sm${rz.length ? '' : ' pri'}" data-a="newrz" data-id="${id}">+ Rezept</button></div>
@@ -1096,7 +1176,7 @@ function patientFields(p) {
     { k: 'kuerzel', l: 'Kürzel (leer = automatisch, z. B. HEI-204-Mü)' },
     { k: 'arztId', l: 'Verordnender Arzt', t: 'select', o: [['', '–'], ...live('aerzte').map(a => [a.id, a.name])] },
     { k: 'kostentraeger', l: 'Kostenträger', t: 'select', o: KOSTEN.map(k => [k, k]), d: 'GKV' },
-    { k: 'minuten', l: 'Minuten pro Behandlung (für Zeitkette)', t: 'number', d: 20 },
+    { k: 'minuten', l: 'Minuten pro Behandlung (für Zeitkette, z. B. 10 / 15 / 20)', t: 'number', d: 15 },
     { k: 'bloecke', l: 'Tourplätze (leer = automatisch nach Einrichtung)', t: 'checks', o: bl },
     { k: 'plan', l: 'Standard-Behandlungsplan', t: 'checks', o: live('massnahmen').sort((a, b) => (a.pos ?? 0) - (b.pos ?? 0)).map(m => [m.id, m.kurz]) },
     { k: 'sturz', l: 'Sturzgefährdung', t: 'select', o: [['niedrig', 'niedrig'], ['mittel', 'mittel'], ['hoch', 'hoch']], d: 'niedrig' },
@@ -1110,12 +1190,13 @@ function patientFields(p) {
     { k: 'reEmpf', l: 'Ergänzende Rechnungsadresse (z. B. Angehörige, Betreuer) – Name / Straße / PLZ Ort je Zeile. Erscheint auf der Übergabeliste (Zuzahlung) und auf Privatrechnungen.', t: 'textarea', ph: 'Anna Muster (Tochter)\nMusterweg 5\n29683 Bad Fallingbostel' },
     { k: 'tarif', l: 'Preise', t: 'select', o: TARIFE }, { k: 'faktor', l: 'Faktor (nur bei „GKV × Faktor“, z. B. 1,3)', t: 'number' },
     { k: 'zzBefreit', l: 'GKV: von der Zuzahlung befreit', t: 'check' },
+    { k: 'unterschrift', l: 'Wer unterschreibt die Behandlungen auf dem Rezept?', t: 'select', o: [['', 'Patient/in selbst'], ['pflege', 'Pflegepersonal'], ['angeh', 'Angehörige'], ['betreuer', 'Betreuer/in']] },
     { k: 'status', l: 'Status (nur „aktiv“ erscheint in der Tour)', t: 'select', o: [['aktiv', 'aktiv'], ['warteliste', 'Warteliste'], ['pausiert', 'pausiert'], ['archiv', 'archiviert']], d: 'aktiv' },
     { k: 'pauseBis', l: 'Pausiert bis (nur bei „pausiert“ – danach automatisch wieder aktiv)', t: 'date' },
   ];
 }
 function editPatient(p, preset) {
-  const obj = p ? { ...p, ort: `${p.einrichtungId}|${p.bereichId}` } : { status: 'aktiv', geschlecht: 'w', kostentraeger: 'GKV', minuten: 20, sturz: 'niedrig', plan: [], bloecke: [], ...(preset || {}), ort: preset ? `${preset.einrichtungId}|${preset.bereichId}` : '' };
+  const obj = p ? { ...p, ort: `${p.einrichtungId}|${p.bereichId}` } : { status: 'aktiv', geschlecht: 'w', kostentraeger: 'GKV', minuten: MIN_DEF, sturz: 'niedrig', plan: [], bloecke: [], ...(preset || {}), ort: preset ? `${preset.einrichtungId}|${preset.bereichId}` : '' };
   openForm({ title: p ? 'Patient bearbeiten' : 'Neuer Patient', fields: patientFields(p), obj,
     onSave: v => {
       const [einrichtungId, bereichId] = (v.ort || '|').split('|'); delete v.ort;
@@ -1548,7 +1629,7 @@ function berichteHTML() {
     <span class="mut">${mm.rows.length} Rezepte abgegeben · Umsatz ${eur(mm.G)} € · dein Anteil <b style="color:var(--pri)">${eur(mm.anteil)} €</b> (Auszahlung ca. Ende ${ymLabel(ymAdd(ym, Number(DB.settings.auszahlungMonate) || 2))})${offAb ? ` · <b>${offAb} fertig, noch nicht abgegeben</b>` : ''}</span></div><span class="mut">›</span></div></div>`;
   return monCard + reCard + `<div class="card"><h3>Folge-Rezept fällig · ${due.length}</h3>
     ${due.map(({ p, r, ri }) => `<div class="li" data-a="openp" data-id="${p.id}" style="cursor:pointer"><div class="grow">${pLabel(p)}<br><span class="badge">${esc(r.heilmittel)} ${ri.used}/${r.einheiten}</span>${ri.w.map(wBadge).join('')}${rzAngefragt(p, r) ? ` <span class="badge b-ok">📠 angefordert ${de(rzAngefragt(p, r))}</span>` : ''} <span class="mut">${esc(byId('aerzte', r.arztId || p.arztId)?.name || '')}</span></div><button class="btn sm" data-a="folgerz" data-id="${p.id}">+ Rezept</button></div>`).join('') || '<div class="mut">Aktuell nichts fällig 👍</div>'}
-    <button class="btn pri" style="margin-top:10px;width:100%" data-a="newfax">📠 Fax an Arzt zusammenstellen</button></div>
+    <div class="row" style="margin-top:10px"><button class="btn pri grow" data-a="newfax">📠 Fax an Arzt</button><button class="btn grow" data-a="anford">📋 Liste fürs Heim / PDL</button></div></div>
   <div class="card"><h3>Neuer Therapiebericht</h3><div class="row"><select id="berp" class="grow" style="font-size:16px;padding:10px;border:1px solid var(--line);border-radius:10px">
     ${act.sort((a, b) => String(a.kuerzel).localeCompare(b.kuerzel)).map(p => `<option value="${p.id}">${esc(p.kuerzel)}${S.names ? ' – ' + esc(pName(p)) : ''}</option>`).join('')}</select>
     <button class="btn pri" data-a="newberSel">Erstellen</button></div></div>
@@ -1801,7 +1882,7 @@ function addTestData() {
   T.forEach(([name, vorname, geb, g, ei, bi], i) => {
     const e = E[ei]; if (!e) return;
     const p = { test: true, name, vorname, geb, geschlecht: g, einrichtungId: e.id, bereichId: (e.bereiche[bi] || e.bereiche[0]).id, zimmer: String(101 + i * 7), arztId: A[i % A.length]?.id || '',
-      kostentraeger: i === 3 ? 'Privat' : 'GKV', minuten: 20, plan: [M[0], M[1], M[2]].filter(Boolean), sturz: ['niedrig', 'hoch', 'mittel', 'niedrig'][i], hilfsmittel: ['Rollator', '', 'Rollstuhl', ''][i], status: 'aktiv' };
+      kostentraeger: i === 3 ? 'Privat' : 'GKV', minuten: MIN_DEF, plan: [M[0], M[1], M[2]].filter(Boolean), sturz: ['niedrig', 'hoch', 'mittel', 'niedrig'][i], hilfsmittel: ['Rollator', '', 'Rollstuhl', ''][i], status: 'aktiv' };
     p.kuerzel = autoKuerzel(p); p.bloecke = defaultBloecke(e.id, p.bereichId); put('patienten', p);
     const r = put('rezepte', { test: true, patientId: p.id, datum: addDays(today(), -32 - i * 4), heilmittel: i === 1 ? 'KG-ZNS' : 'KG', einheiten: [12, 10, 24, 10][i], freq: 2, hausbesuch: true, blanko: i === 3, dringlich: false, arztId: p.arztId, status: 'aktiv' });
     const n = [10, 4, 8, 3][i];
@@ -1828,6 +1909,14 @@ const A = {
     { k: 'html', t: 'html', html: '<div class="mut">Laufende Rezepte bleiben unverändert – zum vorzeitigen Beenden auf der Rezeptkarte ⏹ nutzen. Endgültig löschen: Bearbeiten › Löschen.</div>' }],
     onSave: v => { toast(patientWeiter(p, v.weiter, v.pauseBis), 5000); } }); },
   preakt: d => { const p = byId('patienten', d.id); put('patienten', { ...p, status: 'aktiv', pauseBis: '' }); toast(`${p.kuerzel} ist wieder aktiv${(p.bloecke || []).length ? ' und in der Tour' : ' – Tourplatz zuweisen (Bearbeiten)'}`, 4000); render(); },
+  uverm: d => { const r = byId('rezepte', d.id); put('rezepte', { ...r, uVermerkt: !r.uVermerkt }); render(); },
+  anford: d => openView({ type: 'bedarf', eid: d.e || '' }),
+  heiminfo: d => { const p = byId('patienten', d.id), b = rzBedarf(p), on = p.heimInfo && (!b?.r || p.heimInfo >= b.r.datum); put('patienten', { ...p, heimInfo: on ? '' : today() }); render(); },
+  heimalle: () => { for (const { p } of bedarfListe(S.view.eid)) put('patienten', { ...p, heimInfo: today() }); toast('Alle als „Heim informiert“ markiert ✓'); render(); },
+  bedarfprint: () => printCanvases([renderBedarf(S.view.eid)]),
+  bedarfcopy: () => copyText(bedarfText(S.view.eid), 'Liste kopiert'),
+  pmin: d => { const p = byId('patienten', d.id), m = Math.min(60, Math.max(5, (Number(p.minuten) || MIN_DEF) + Number(d.n))); put('patienten', { ...p, minuten: m }); render(); },
+  pf: d => { S.pf = d.k || ''; render(); },
   setday: d => { S.date = d.d; render(); },
   merknew: d => editMerker(null, d.id, d.d),
   merkedit: d => editMerker(byId('merker', d.id)),
@@ -1924,10 +2013,11 @@ const A = {
   monprint: () => printCanvases(renderMonat(S.mon || today().slice(0, 7))),
   monpdf: async () => { const ym = S.mon || today().slice(0, 7); await deliverPdf(renderMonat(ym), `Uebergabeliste_GKV_${ym}.pdf`, false); },
   rzabgabe: d => {
-    const r = byId('rezepte', d.id);
+    let r = byId('rezepte', d.id);
     if (r.abgegebenAm) { if (!confirm(`Abgabe vom ${de(r.abgegebenAm)} rückgängig machen?`)) return; put('rezepte', { ...r, abgegebenAm: null }); render(); return; }
     const ri = rezeptInfo(r);
     if (ri.rest > 0 && !r.abbruch && r.status !== 'abgeschlossen') return rezeptAbbruch(r);
+    if (!uCheck(r)) return; r = byId('rezepte', r.id);
     put('rezepte', { ...r, abgegebenAm: today(), status: 'abgeschlossen' }); toast('📤 Als abgegeben markiert'); render();
   },
   alleab: () => { const l = abgabeOffen(); if (!confirm(`${l.length} Rezept(e) heute als abgegeben markieren?`)) return; for (const r of l) put('rezepte', { ...r, abgegebenAm: today(), status: 'abgeschlossen' }); render(); },
@@ -2109,6 +2199,7 @@ const CH = {
     if (k === 'modus' || k === 'rezeptId') render();
   },
   ovset: el => { const k = el.dataset.k; S.ov[k] = el.type === 'checkbox' ? el.checked : k === 'months' ? Number(el.value) : el.value; render(); },
+  bedarfE: el => { S.view.eid = el.value; render(); },
   faxarzt: el => { S.fax = faxInit(el.value); render(); },
   kischw: el => { setSettings({ kiSchwaerzen: el.checked }); toast(el.checked ? '⬛ Schwärzen an' : 'Schwärzen aus – Fotos gehen vollständig an die KI'); },
   faxset: el => { S.fax[el.dataset.k] = el.type === 'checkbox' ? el.checked : el.value; },
@@ -2382,7 +2473,7 @@ function openScanReview(x, pid) {
       if (v.ziel === 'neu') {
         if (!v.name) { toast('Nachname fehlt'); return false; }
         const [einrichtungId, bereichId] = (v.ort || '|').split('|');
-        p = { name: v.name, vorname: v.vorname, geb: v.geb, geschlecht: v.geschlecht, strasse: v.strasse, plzort: v.plzort, einrichtungId, bereichId, zimmer: v.zimmer, kostentraeger: v.kostentraeger, zzBefreit: v.zzBefreit, status: 'aktiv', minuten: 20, plan: [], sturz: 'niedrig' };
+        p = { name: v.name, vorname: v.vorname, geb: v.geb, geschlecht: v.geschlecht, strasse: v.strasse, plzort: v.plzort, einrichtungId, bereichId, zimmer: v.zimmer, kostentraeger: v.kostentraeger, zzBefreit: v.zzBefreit, status: 'aktiv', minuten: MIN_DEF, plan: [], sturz: 'niedrig' };
         p.kuerzel = autoKuerzel(p); p.bloecke = einrichtungId ? defaultBloecke(einrichtungId, bereichId) : [];
       } else { askReaktiv(byId('patienten', v.ziel)); p = { ...byId('patienten', v.ziel) }; if (v.zzBefreit && !p.zzBefreit) p.zzBefreit = true; }
       blankoFix(v);
