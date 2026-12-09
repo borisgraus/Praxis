@@ -83,6 +83,8 @@ table.vl td{border-bottom:1px solid var(--line);padding:6px 4px;vertical-align:t
 .mx thead th.lab{z-index:3;background:#f8fafc}
 .mx tr.alt td{background:#fafafa}.mx tr.alt td.lab{background:#f5f6f8}
 .mx td.c-da{background:var(--okbg)!important;color:#14532d;font-weight:700;cursor:pointer}
+.mx td.c-db{background:#dbeafe!important;color:#1e3a8a;font-weight:700;cursor:pointer}
+.mx td.c-sum{cursor:pointer;font-weight:700;text-decoration:underline dotted}
 .mx td.c-ab{background:var(--warnbg)!important;color:#78350f;cursor:pointer}
 .mx td.c-au{background:var(--badbg)!important;color:#7f1d1d;cursor:pointer}
 .mx td.c-kh{color:var(--blue)}
@@ -130,7 +132,7 @@ table.vl td{border-bottom:1px solid var(--line);padding:6px 4px;vertical-align:t
    Aufbau: Hilfsfunktionen → Verschlüsselung/Speicher → Datenmodell →
            Fachlogik (Rezepte, Tour) → Druck/Fax → Ansichten → Aktionen
    ========================================================================= */
-const APP_VERSION = '0.27.1';
+const APP_VERSION = '0.28.0';
 const SCHEMA = 2;
 
 /* ---------- Hilfsfunktionen ---------- */
@@ -1368,22 +1370,24 @@ function matrixHTML(a, z) {
   const vs = ovVisits(a, z);
   if (!vs.length) return '<div class="card mut">Keine Einträge in diesem Zeitraum.</div>';
   const dates = [...new Set(vs.map(v => v.datum))].sort(), nr = nrMap();
+  // eine Zeile pro Patient; Farbwechsel grün/blau = neues Rezept
   const rows = new Map();
-  for (const v of vs) { const k = v.patientId + '|' + (v.rezeptId || ''); if (!rows.has(k)) rows.set(k, { p: byId('patienten', v.patientId), r: byId('rezepte', v.rezeptId), m: new Map() }); rows.get(k).m.set(v.datum, v); }
-  const list = [...rows.values()].sort((x, y) => String(x.p.kuerzel).localeCompare(y.p.kuerzel) || ((x.r?.datum || '') < (y.r?.datum || '') ? -1 : 1));
-  let lastP = null, alt = false;
-  const body = list.map(({ p, r, m }) => {
-    if (p.id !== lastP) { alt = !alt; lastP = p.id; }
-    const ri = r ? rezeptInfo(r) : null;
-    const lab = `<b>${esc(p.kuerzel)}</b>${S.names && p.name ? `<br>${esc(pName(p))}` : ''}<br><span class="mut">${r ? `${esc(r.heilmittel)} ${r.einheiten}x · VO ${de(r.datum)} · <b>${ri.used}/${r.einheiten}</b>` : 'früher / ohne Rezept'}</span>`;
-    return `<tr class="${alt ? 'alt' : ''}"><td class="lab"${r ? ` data-a="rzdates" data-id="${r.id}" style="cursor:pointer"` : ''}>${lab}</td>${dates.map(d => { const v = m.get(d);
+  for (const v of vs) { if (!rows.has(v.patientId)) rows.set(v.patientId, { p: byId('patienten', v.patientId), m: new Map() }); const m = rows.get(v.patientId).m; if (!m.has(v.datum) || v.status === 'da') m.set(v.datum, v); }
+  const list = [...rows.values()].sort((x, y) => String(x.p.kuerzel).localeCompare(y.p.kuerzel) || String(x.p.name).localeCompare(y.p.name));
+  let alt = false;
+  const body = list.map(({ p, m }) => {
+    alt = !alt;
+    const rids = [...new Set([...m.values()].filter(v => v.status === 'da').sort(byDate).map(v => v.rezeptId || ''))], farbe = new Map(rids.map((id, i) => [id, i % 2 ? 'c-db' : 'c-da']));
+    const rzl = rids.map(id => { const r = byId('rezepte', id); if (!r) return '<span class="badge b-warn">ohne Rezept</span>'; const ri = rezeptInfo(r); return `<span class="${farbe.get(id) === 'c-db' ? 'badge b-blue' : 'badge b-ok'}" data-a="rzdates" data-id="${r.id}" style="cursor:pointer">${esc(r.heilmittel)} ${r.einheiten}x · VO ${de(r.datum)} · ${ri.used}/${r.einheiten}</span>`; }).join(' ');
+    const lab = `<b data-a="openp" data-id="${p.id}" style="cursor:pointer">${esc(p.kuerzel)}</b>${S.names && p.name ? ` ${esc(pName(p))}` : ''}<br>${rzl}`;
+    return `<tr class="${alt ? 'alt' : ''}"><td class="lab">${lab}</td>${dates.map(d => { const v = m.get(d);
       if (!v) return openUb(p.id, d) ? '<td class="c-kh">🏥</td>' : '<td></td>';
-      const [c, t] = v.status === 'da' ? ['c-da', nr.get(v.id) || '✓'] : v.status === 'abgesagt' ? ['c-ab', 'A'] : ['c-au', 'X'];
+      const [c, t] = v.status === 'da' ? [farbe.get(v.rezeptId || '') || 'c-da', nr.get(v.id) || '✓'] : v.status === 'abgesagt' ? ['c-ab', 'A'] : ['c-au', 'X'];
       return `<td class="${c}" data-a="editvisit" data-id="${v.id}">${t}</td>`; }).join('')}</tr>`;
   }).join('');
-  const foot = `<tr><td class="lab">Σ behandelt</td>${dates.map(d => `<td>${vs.filter(v => v.datum === d && v.status === 'da').length}</td>`).join('')}</tr>`;
+  const foot = `<tr><td class="lab">Σ behandelt <span class="mut">(antippen = Liste)</span></td>${dates.map(d => `<td class="c-sum" data-a="daylist" data-d="${d}">${vs.filter(v => v.datum === d && v.status === 'da').length}</td>`).join('')}</tr>`;
   return `<div class="mx"><table><thead><tr><th class="lab">Patient / Rezept</th>${dates.map(d => `<th>${TAGE[wd(d)]}<br>${d.slice(8)}.${d.slice(5, 7)}.</th>`).join('')}</tr></thead><tbody>${body}</tbody><tfoot>${foot}</tfoot></table></div>
-    <p class="mut">Zahl = wievielte Behandlung auf diesem Rezept · A = Absage · X = Ausfall · 🏥 = Krankenhaus. Feld antippen = Eintrag ändern (z. B. anderes Rezept zuordnen). Patientenname antippen = alle Termine dieses Rezepts.</p>`;
+    <p class="mut">Eine Zeile pro Patient. Zahl = wievielte Behandlung auf dem Rezept · <b style="color:#14532d">grün</b> / <b style="color:#1e3a8a">blau</b> wechseln = neues Rezept · A = Absage · X = Ausfall · 🏥 = Krankenhaus. Feld antippen = Eintrag ändern. Rezept-Kästchen antippen = alle Termine dieses Rezepts. Σ antippen = wer an dem Tag behandelt wurde.</p>`;
 }
 function ovRezepte(a, z) {
   const ids = [...new Set(ovVisits(a, z).filter(v => v.status === 'da' && v.rezeptId).map(v => v.rezeptId))];
@@ -2208,6 +2212,14 @@ const A = {
   },
   ovmonth: d => { S.ov.month = ymAdd(S.ov.month, Number(d.n)); render(); },
   ovmode: d => { S.ov.mode = d.k; render(); },
+  daylist: d => {
+    const vs = ovVisits(d.d, d.d), lab = v => { const p = byId('patienten', v.patientId), r = byId('rezepte', v.rezeptId), e = byId('einrichtungen', p?.einrichtungId);
+      return `<div class="li"><div class="grow"><b>${esc(p?.kuerzel || '?')}</b> ${esc(p ? pName(p) : '')} <span class="mut">${esc(e?.name || '')}</span>${r?.blanko && rezDa(r)[0]?.id === v.id ? ' <span class="badge b-blue">Blanko: PD + 1. Behandlung</span>' : ''}${!r && v.status === 'da' ? ' <span class="badge b-warn">ohne Rezept</span>' : ''}</div></div>`; };
+    const sortE = a => [...a].sort((x, y) => String(byId('patienten', x.patientId)?.einrichtungId).localeCompare(byId('patienten', y.patientId)?.einrichtungId) || String(byId('patienten', x.patientId)?.kuerzel).localeCompare(byId('patienten', y.patientId)?.kuerzel));
+    const da = sortE(vs.filter(v => v.status === 'da')), ab = sortE(vs.filter(v => v.status !== 'da'));
+    openForm({ title: `${WTAG[parseISO(d.d).getDay()]}, ${de(d.d, 1)} · ${da.length} behandelt`, saveLabel: 'Schließen', obj: {}, fields: [{ k: 'html', t: 'html', html:
+      `${da.map((v, i) => lab(v).replace('<b>', `<span class="mut" style="min-width:22px;display:inline-block">${i + 1}.</span><b>`)).join('')}${ab.length ? `<h3 style="margin-top:12px">Nicht behandelt (Absage/Ausfall) · ${ab.length}</h3>${ab.map(lab).join('')}` : ''}${S.ov.eid ? '<p class="mut">Achtung: Filter auf eine Einrichtung ist aktiv.</p>' : ''}` }], onSave: () => {} });
+  },
   rzdates: d => {
     const r = byId('rezepte', d.id), p = byId('patienten', r.patientId), ri = rezeptInfo(r);
     openForm({ title: `${p.kuerzel} · ${r.heilmittel} VO ${de(r.datum)}`, saveLabel: 'Schließen', obj: {}, fields: [{ k: 'html', t: 'html', html:
