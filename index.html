@@ -126,7 +126,7 @@ table.vl td{border-bottom:1px solid var(--line);padding:6px 4px;vertical-align:t
    Aufbau: Hilfsfunktionen → Verschlüsselung/Speicher → Datenmodell →
            Fachlogik (Rezepte, Tour) → Druck/Fax → Ansichten → Aktionen
    ========================================================================= */
-const APP_VERSION = '0.16.0';
+const APP_VERSION = '0.16.1';
 const SCHEMA = 2;
 
 /* ---------- Hilfsfunktionen ---------- */
@@ -195,7 +195,7 @@ async function createVault(pw) {
 }
 async function rawFromPw(pw, v = VAULT) { return aesDec(await kek(pw, unb64(v.salt), v.iter), v.pw); }
 async function rawFromRec(code, v = VAULT) { return aesDec(await kek(normRec(code), unb64(v.salt), v.iter), v.rec); }
-async function openWith(raw) { RAW = raw; DK = await importDK(raw); DB = migrate(JSON.parse(td.decode(await aesDec(DK, VAULT.data)))); }
+async function openWith(raw) { RAW = raw; DK = await importDK(raw); DB = migrate(JSON.parse(td.decode(await aesDec(DK, VAULT.data)))); datenPflege(); }
 async function persist() { if (!DB || !DK) return; VAULT.data = await aesEnc(DK, te.encode(JSON.stringify(DB))); VAULT.savedAt = now(); await idbPut(VAULT); }
 async function setPassword(pw) { VAULT.pw = await aesEnc(await kek(pw, unb64(VAULT.salt), VAULT.iter), RAW); await persist(); }
 async function newRecovery() { const code = makeRecoveryCode(); VAULT.rec = await aesEnc(await kek(normRec(code), unb64(VAULT.salt), VAULT.iter), RAW); await persist(); return code; }
@@ -440,6 +440,11 @@ function hatUb(pid, a, b) { return live('unterbrechungen').some(u => u.patientId
 /* Blankoverordnung (Schulter, DG EX): Ampel grün bis 18 BE, bei Frakturen bis 26 BE; 16 Wochen gültig; PD am 1. Termin vor der Behandlung */
 const istFraktur = diag => /\bS42|fraktur/i.test(String(diag || ''));
 const blankoBE = diag => istFraktur(diag) ? 26 : 18;
+function datenPflege() { // ältere Blanko-Rezepte mit falscher Einheitenzahl reparieren und Termine neu zuordnen
+  const pids = new Set();
+  for (const r of live('rezepte')) if (r.blanko && !(Number(r.einheiten) >= 18)) { put('rezepte', { ...r, einheiten: blankoBE(r.diagnose), freq: Number(r.freq) || 2 }); pids.add(r.patientId); }
+  for (const pid of pids) reassign(pid);
+}
 function blankoFix(v) { if (v.blanko) { if (!(Number(v.einheiten) >= 18)) v.einheiten = blankoBE(v.diagnose); if (!Number(v.freq)) v.freq = 2; } return v; }
 function rezDa(r) { return live('besuche').filter(v => v.rezeptId === r.id && v.status === 'da').sort(byDate); }
 
@@ -1047,7 +1052,7 @@ function editPatient(p, preset) {
       const saved = put('patienten', np);
       if (!p) { S.modal = null; openView({ type: 'patient', id: saved.id }); return false; }
     },
-    onDelete: p ? () => { if (confirm('Patient mit allen Rezepten, Besuchen und Berichten löschen?')) { for (const c of ['rezepte', 'besuche', 'unterbrechungen', 'berichte']) live(c).filter(x => x.patientId === p.id).forEach(x => del(c, x.id)); del('patienten', p.id); S.view = S.view?.prev || null; return true; } return false; } : null });
+    onDelete: p ? () => { if (confirm('Patient mit allen Rezepten, Besuchen und Berichten löschen?')) { for (const c of ['rezepte', 'besuche', 'unterbrechungen', 'berichte', 'merker']) live(c).filter(x => x.patientId === p.id).forEach(x => del(c, x.id)); del('patienten', p.id); S.view = S.view?.prev || null; return true; } return false; } : null });
 }
 function editRezept(r, pid) {
   const p = byId('patienten', pid || r.patientId);
@@ -1065,7 +1070,7 @@ function editRezept(r, pid) {
       { k: 'diagnose', l: 'Diagnose(n) mit ICD – wie auf der Rechnung, z. B. (S06.5) Subduralhämatom; (G62.9) Neuropathie', t: 'textarea' },
       { k: 'status', l: 'Status', t: 'select', o: [['aktiv', 'aktiv'], ['abgeschlossen', 'abgeschlossen']] },
     ],
-    onSave: v => { blankoFix(v); put('rezepte', { ...(r || { patientId: p.id }), ...v }); if (v.blanko) toast(`Blanko: Ampel grün bis ${v.einheiten} BE · gültig bis ${de(addDays(v.datum, 112))}`, 5000); },
+    onSave: v => { blankoFix(v); const alt = r ? [r.einheiten, r.blanko, r.datum].join() : null; put('rezepte', { ...(r || { patientId: p.id }), ...v }); if (alt !== null && alt !== [v.einheiten, v.blanko, v.datum].join()) reassign(r.patientId); if (v.blanko) toast(`Blanko: Ampel grün bis ${v.einheiten} BE · gültig bis ${de(addDays(v.datum, 112))}`, 5000); },
     onDelete: r ? () => { if (!confirm('Rezept löschen? Quittierte Besuche bleiben im Verlauf, verlieren aber die Zuordnung.')) return false; del('rezepte', r.id); return true; } : null });
 }
 function folgeRezept(pid) {
@@ -2073,7 +2078,7 @@ async function importSync(file) {
     const pw = prompt('Diese Datei wurde mit einem anderen Schlüssel erstellt. Passwort dieser Datei:'); if (!pw) return;
     try { other = JSON.parse(td.decode(await aesDec(await importDK(await rawFromPw(pw, v)), v.data))); } catch { return toast('Passwort falsch'); }
   }
-  const { db, s } = mergeDB(DB, migrate(other)); DB = db; await persist();
+  const { db, s } = mergeDB(DB, migrate(other)); DB = db; datenPflege(); await persist();
   toast(`Sync ✓ ${s.neu} neu, ${s.akt} aktualisiert`); render();
 }
 
@@ -2505,7 +2510,7 @@ async function driveSync(interactive, quiet) {
       const v = JSON.parse(await (await gFetch(`https://www.googleapis.com/drive/v3/files/${f.id}?alt=media`)).text());
       if (v.format === 'hjp-vault' && v.data) {
         let other; try { other = JSON.parse(td.decode(await aesDec(DK, v.data))); } catch { throw new Error('Die Drive-Datei gehört zu einer anderen Einrichtung (anderer Schlüssel).'); }
-        const m = mergeDB(DB, migrate(other)); DB = m.db; st = m.s;
+        const m = mergeDB(DB, migrate(other)); DB = m.db; st = m.s; datenPflege();
       }
     }
     await persist(); await gUpload(f?.id, JSON.stringify({ ...VAULT, lastExport: undefined, lastDrive: undefined, gConnected: undefined }));
