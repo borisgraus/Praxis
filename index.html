@@ -127,7 +127,7 @@ table.vl td{border-bottom:1px solid var(--line);padding:6px 4px;vertical-align:t
    Aufbau: Hilfsfunktionen → Verschlüsselung/Speicher → Datenmodell →
            Fachlogik (Rezepte, Tour) → Druck/Fax → Ansichten → Aktionen
    ========================================================================= */
-const APP_VERSION = '0.19.0';
+const APP_VERSION = '0.21.0';
 const SCHEMA = 2;
 
 /* ---------- Hilfsfunktionen ---------- */
@@ -374,7 +374,7 @@ function hbKurz(r, p) { if (!r?.hausbesuch) return ''; const id = r.hbLeistung |
 function zuzahlung(r, p) {
   if (p.zzBefreit) return null;
   const hm = leistungByKurz(r.heilmittel), hb = r.hausbesuch ? byId('leistungen', r.hbLeistung || defaultHb(p)) : null, da = rezDa(r);
-  const n = Math.max(da.length, Number(r.einheiten) || 0); let sum = 0;
+  const n = r.abbruch || r.status === 'abgeschlossen' ? da.length : Math.max(da.length, Number(r.einheiten) || 0); let sum = 0;
   for (let i = 0; i < n; i++) { const d = da[i]?.datum || today(); sum += (hm ? r2(gkvAm(hm, d) * 0.1) : 0) + (hb ? r2(gkvAm(hb, d) * 0.1) : 0); }
   const fix = r.datum >= DB.settings.zzAb ? Number(DB.settings.zzFixNeu) : Number(DB.settings.zzFixAlt);
   return { betrag: r2(sum + fix), fix, prozent: r2(sum), n, voll: da.length >= n };
@@ -463,8 +463,45 @@ function datenPflege() { // ältere Blanko-Rezepte mit falscher Einheitenzahl re
   const pids = new Set();
   for (const r of live('rezepte')) if (r.blanko && !(Number(r.einheiten) >= 18)) { put('rezepte', { ...r, einheiten: blankoBE(r.diagnose), freq: Number(r.freq) || 2 }); pids.add(r.patientId); }
   for (const pid of pids) reassign(pid);
+  for (const p of live('patienten')) if (p.status === 'pausiert' && p.pauseBis && p.pauseBis <= today()) put('patienten', { ...p, status: 'aktiv', pauseBis: '' });
 }
 function blankoFix(v) { if (v.blanko) { if (!(Number(v.einheiten) >= 18)) v.einheiten = blankoBE(v.diagnose); if (!Number(v.freq)) v.freq = 2; } return v; }
+const ABBRUCH = ['Patient verstorben', 'mangelnde Compliance', 'persönliche Gründe des Patienten', 'Patient wünscht Therapiepause', 'Therapieziel vorzeitig erreicht', 'Krankenhaus / Reha / Pflegeheim', 'Umzug / Wechsel des Therapeuten', 'Sonstiges'];
+const ABBRUCH_RAUS = ['Patient verstorben', 'mangelnde Compliance', 'persönliche Gründe des Patienten', 'Therapieziel vorzeitig erreicht', 'Umzug / Wechsel des Therapeuten'];
+const ABBRUCH_PAUSE = ['Patient wünscht Therapiepause', 'Krankenhaus / Reha / Pflegeheim'];
+function patientWeiter(p, w, bis) {
+  if (w === 'archiv') { put('patienten', { ...p, status: 'archiv', pauseBis: '' }); return '🗄 Patient archiviert (nicht mehr in der Tour)'; }
+  if (w === 'pause') {
+    const b = bis && bis > today() ? bis : addDays(today(), 56);
+    put('patienten', { ...p, status: 'pausiert', pauseBis: b });
+    put('merker', { patientId: p.id, art: 'info', text: '▶ Pause vorbei – wieder in der Tour. Neues Rezept da?', datum: b, bis: '', offen: true, erledigt: false });
+    return `⏸ pausiert bis ${de(b)} (danach automatisch wieder in der Tour)`;
+  }
+  if (p.status !== 'aktiv') put('patienten', { ...p, status: 'aktiv', pauseBis: '' });
+  return '';
+}
+function askReaktiv(p) {
+  if (!p || p.status === 'aktiv') return;
+  if (confirm(`${p.kuerzel} ist „${p.status}“. Wieder aktiv in die Tour nehmen?`)) put('patienten', { ...byId('patienten', p.id), status: 'aktiv', pauseBis: '' });
+}
+function rezeptAbbruch(r) {
+  const p = byId('patienten', r.patientId), da = rezDa(r), ri = rezeptInfo(r);
+  openForm({ title: `⏹ Rezept vorzeitig beenden · ${p?.kuerzel || ''}`, saveLabel: 'Beenden', obj: { datum: ri.last || today(), grund: ABBRUCH[0], notiz: '', abgabe: da.length > 0 && isGKV(r), weiter: 'auto', pauseBis: addDays(today(), 56) }, fields: [
+    { k: 'html', t: 'html', html: `<div class="mut" style="margin-bottom:8px">VO ${de(r.datum)} · ${esc(r.heilmittel)} · <b>${ri.used} von ${r.einheiten}</b> Behandlungen erbracht. Abgerechnet werden nur die erbrachten Einheiten${isGKV(r) ? ' (auch die Zuzahlung)' : ''}.</div>` },
+    { k: 'grund', l: 'Grund', t: 'select', o: ABBRUCH.map(g => [g, g]) },
+    { k: 'datum', l: 'Beendet am (meist letzte Behandlung)', t: 'date', req: 1 },
+    { k: 'notiz', l: 'Notiz (optional)', t: 'textarea' },
+    ...(da.length && isGKV(r) ? [{ k: 'abgabe', l: 'Gleich als „📤 an die Praxis abgegeben“ markieren (heute)', t: 'check' }] : []),
+    { k: 'weiter', l: 'Wie geht es mit dem Patienten weiter?', t: 'select', o: [['auto', 'automatisch passend zum Grund'], ['aktiv', '▶ bleibt in der Tour (neues Rezept kommt)'], ['pause', '⏸ pausieren bis … – danach automatisch wieder in der Tour'], ['archiv', '🗄 komplett raus (archivieren, Daten bleiben gespeichert)']] },
+    { k: 'pauseBis', l: 'Pause bis (nur bei ⏸)', t: 'date' }],
+    onSave: v => {
+      put('rezepte', { ...r, status: 'abgeschlossen', abbruch: { datum: v.datum, grund: v.grund, notiz: v.notiz || '' }, ...(v.abgabe ? { abgegebenAm: today() } : {}) });
+      let w = v.weiter;
+      if (w === 'auto') w = ABBRUCH_RAUS.includes(v.grund) ? 'archiv' : ABBRUCH_PAUSE.includes(v.grund) ? 'pause' : 'aktiv';
+      const msg = p ? patientWeiter(p, w, v.pauseBis) : '';
+      toast(`⏹ Rezept beendet (${v.grund})${v.abgabe ? ' · 📤 abgegeben' : ''}${msg ? ' · ' + msg : ''}${!isGKV(r) && da.length ? ' – jetzt 💶 Rechnung schreiben' : ''}`, 6000);
+    } });
+}
 function rezDa(r) { return live('besuche').filter(v => v.rezeptId === r.id && v.status === 'da').sort(byDate); }
 
 function rezeptInfo(r, d = today()) {
@@ -477,7 +514,7 @@ function rezeptInfo(r, d = today()) {
   // Gültigkeit (Rahmenvertrag § 125 SGB V): bis 6 BE 3 Monate, mehr als 6 BE 6 Monate ab 1. Behandlungstag; Blanko 16 Wochen ab Ausstellung
   const gueltigBis = r.blanko ? blankoBis : first ? addMon(first, (Number(r.einheiten) || 0) <= 6 ? 3 : 6) : null;
   const w = [];
-  if (r.status === 'abgeschlossen') return { used, rest, first, last, beginnBis, blankoBis, gueltigBis, w: [{ lvl: '', txt: 'abgeschlossen' }], folge: false, bisVor: last };
+  if (r.status === 'abgeschlossen') return { used, rest, first, last, beginnBis, blankoBis, gueltigBis, w: [{ lvl: '', txt: r.abbruch ? `⏹ abgebrochen ${de(r.abbruch.datum)}: ${r.abbruch.grund}` : 'abgeschlossen' }], folge: false, bisVor: last };
   const gkv = (byId('patienten', r.patientId)?.kostentraeger || 'GKV') === 'GKV'; // HeilM-RL-Fristen gelten nur für Kassenrezepte
   if (gkv && !first) {
     const left = diffDays(d, beginnBis);
@@ -608,12 +645,12 @@ function rezeptKarteHTML(pid) {
   const blocks = rs.map((r, i) => {
     const ri = rezeptInfo(r), da = rezDa(r), voll = ri.rest <= 0;
     const zr = (da.length ? `behandelt ${de(da[0].datum)} – ${de(da[da.length - 1].datum)}` : `noch keine Behandlung · Beginn bis ${de(ri.beginnBis)}`) + (!r.blanko && ri.gueltigBis && !voll && r.status !== 'abgeschlossen' ? ` · gültig bis <b>${de(ri.gueltigBis)}</b>` : '');
-    return `<div class="rzb${voll ? ' full' : ''}"><div class="row"><div class="grow"><b>VO ${de(r.datum)}</b> · ${esc(r.heilmittel)} ${r.einheiten}x${r.hausbesuch ? ` <span class="badge b-blue" title="${esc(byId('leistungen', r.hbLeistung || defaultHb(byId('patienten', r.patientId)))?.text || '')}">${hbKurz(r)}</span>` : ''}${(() => { const pp = byId('patienten', r.patientId), dh = defaultHb(pp); return r.hausbesuch && r.hbLeistung && r.hbLeistung !== dh && r.status !== 'abgeschlossen' ? ` <button class="btn sm" data-a="hbfix" data-id="${r.id}" style="min-height:28px;padding:2px 8px;background:var(--warnbg)" title="Laut Wohnort wäre ${HB_KURZ[dh] || dh} üblich">⚠ ${hbKurz(r)} → ${HB_KURZ[dh] || dh}?</button>` : ''; })()}${r.blanko ? ` · <b>Blanko</b> bis ${de(ri.blankoBis)} · 🚦 grün bis ${r.einheiten} BE` : ''}<br><span class="mut">${zr}</span></div>
-      ${r.bericht ? '<span class="badge b-blue">+ Bericht</span>' : ''}<span class="badge${voll ? ' b-ok' : ''}">${voll ? '✓ ' : ''}${ri.used}/${r.einheiten}</span>${r.status === 'abgeschlossen' ? '<span class="badge">abgeschl.</span>' : ''}</div>
+    return `<div class="rzb${voll ? ' full' : ''}"><div class="row"><div class="grow"><b>VO ${de(r.datum)}</b> · ${esc(r.heilmittel)} ${r.einheiten}x${r.hausbesuch ? ` <span class="badge b-blue" title="${esc(byId('leistungen', r.hbLeistung || defaultHb(byId('patienten', r.patientId)))?.text || '')}">${hbKurz(r)}</span>` : ''}${(() => { const pp = byId('patienten', r.patientId), dh = defaultHb(pp); return r.hausbesuch && r.hbLeistung && r.hbLeistung !== dh && r.status !== 'abgeschlossen' ? ` <button class="btn sm" data-a="hbfix" data-id="${r.id}" style="min-height:28px;padding:2px 8px;background:var(--warnbg)" title="Laut Wohnort wäre ${HB_KURZ[dh] || dh} üblich">⚠ ${hbKurz(r)} → ${HB_KURZ[dh] || dh}?</button>` : ''; })()}${r.blanko ? ` · <b>Blanko</b> bis ${de(ri.blankoBis)} · 🚦 grün bis ${r.einheiten} BE` : ''}<br><span class="mut">${zr}</span>${r.abbruch ? `<br><span class="badge b-warn" title="${esc(r.abbruch.notiz || '')}">⏹ abgebrochen ${de(r.abbruch.datum)} · ${esc(r.abbruch.grund)}${r.abbruch.notiz ? ' · ' + esc(r.abbruch.notiz) : ''}</span>` : ''}</div>
+      ${r.bericht ? '<span class="badge b-blue">+ Bericht</span>' : ''}<span class="badge${voll ? ' b-ok' : ''}">${voll ? '✓ ' : ''}${ri.used}/${r.einheiten}</span>${r.status === 'abgeschlossen' ? (r.abbruch ? '<span class="badge b-warn">⏹ abgebr.</span>' : '<span class="badge">abgeschl.</span>') : ''}</div>
       ${voll ? '' : ri.w.filter(w => w.lvl === 'bad' || w.lvl === 'warn').map(wBadge).join('')}
       <div class="dg">${r.blanko && da.length ? `<span title="Physiotherapeutische Diagnostik – am 1. Termin vor der Behandlung, eigene Zeile auf der Rückseite"><b>PD</b> ${de(da[0].datum)}</span>` : ''}${(() => { const pz = new Map((isGKV(r) && !r.blanko ? pausenOf(r) : []).map(x => [x.von, x])); return da.map((v, j) => `<span data-a="editvisit" data-id="${v.id}"><b>${j + 1}.</b> ${de(v.datum)}</span>${(x => x ? `<span data-a="pausecode" data-id="${r.id}" data-k="${x.von}" style="cursor:pointer;${x.code ? '' : 'background:#fee2e2;color:#991b1b;'}" title="Pause ${x.g} Tage – antippen für Vermerk">⏸ ${x.g} T. · ${x.code ? `<b>${x.code}</b>${x.auto ? ' (KH)' : ''}` : '<b>Vermerk?</b>'}</span>` : '')(pz.get(v.datum))}`).join(''); })() || '<span class="out">–</span>'}</div>
       <div class="row" style="margin-top:8px">${i > 0 && da.length ? `<button class="btn sm" data-a="mvvisit" data-id="${da[0].id}" data-to="${rs[i - 1].id}" title="Ersten Termin dem vorherigen Rezept zuordnen">⬆ 1. Termin</button>` : ''}${i < rs.length - 1 && da.length ? `<button class="btn sm" data-a="mvvisit" data-id="${da[da.length - 1].id}" data-to="${rs[i + 1].id}" title="Letzten Termin dem nächsten Rezept zuordnen">⬇ letzter Termin</button>` : ''}
-      ${rzGeldHTML(r)}<span class="grow"></span><button class="btn sm" data-a="scanback" data-id="${r.id}" title="Rückseite/Karteikarte abfotografieren – Behandlungstage übernehmen">📷</button><button class="btn sm" data-a="rzcopy" data-id="${r.id}" title="Termine kopieren">📋</button><button class="btn sm" data-a="rzprint" data-id="${r.id}" title="Nachweis drucken">🖨</button><button class="btn sm" data-a="editrz" data-id="${r.id}">✎</button></div></div>`;
+      ${rzGeldHTML(r)}<span class="grow"></span>${!voll && r.status !== 'abgeschlossen' ? `<button class="btn sm" data-a="rzabbruch" data-id="${r.id}" title="Rezept vorzeitig beenden (verstorben, Compliance, Pause …)">⏹</button>` : ''}<button class="btn sm" data-a="scanback" data-id="${r.id}" title="Rückseite/Karteikarte abfotografieren – Behandlungstage übernehmen">📷</button><button class="btn sm" data-a="rzcopy" data-id="${r.id}" title="Termine kopieren">📋</button><button class="btn sm" data-a="rzprint" data-id="${r.id}" title="Nachweis drucken">🖨</button><button class="btn sm" data-a="editrz" data-id="${r.id}">✎</button></div></div>`;
   }).join('');
   const oh = ohne.length ? `<div class="rzb none"><b>⚠ ${ohne.length} Behandlung${ohne.length > 1 ? 'en' : ''} ohne Rezept</b><div class="dg">${ohne.map(v => `<span class="out" data-a="editvisit" data-id="${v.id}">${de(v.datum)}</span>`).join('')}</div></div>` : '';
   const hg = []; for (const v of hist) { const g = hg[hg.length - 1]; if (g && g.k === (v.histK || '')) g.vs.push(v); else hg.push({ k: v.histK || '', vs: [v] }); }
@@ -1001,7 +1038,8 @@ function patientenHTML() {
 }
 function plistHTML() {
   const q = S.q.toLowerCase();
-  const ps = live('patienten').filter(p => !q || `${p.kuerzel} ${p.name} ${p.vorname}`.toLowerCase().includes(q));
+  const alle = live('patienten').filter(p => !q || `${p.kuerzel} ${p.name} ${p.vorname}`.toLowerCase().includes(q));
+  const ps = alle.filter(p => p.status !== 'archiv'), arch = alle.filter(p => p.status === 'archiv').sort((a, b) => String(a.kuerzel).localeCompare(b.kuerzel));
   const ein = live('einrichtungen'); let h = '';
   const groups = [...ein.map(e => [e.name, ps.filter(p => p.einrichtungId === e.id), e]), ['Ohne Einrichtung', ps.filter(p => !byId('einrichtungen', p.einrichtungId)), null]];
   for (const [name, list, e] of groups) {
@@ -1010,9 +1048,10 @@ function plistHTML() {
     h += `<div class="card"><h3>${esc(name)} · ${list.length}</h3>${list.map(p => {
       const r = currentRezept(p), ri = r ? rezeptInfo(r) : null, ber = e?.bereiche.find(x => x.id === p.bereichId);
       return `<div class="li" data-a="openp" data-id="${p.id}" style="cursor:pointer"><div class="grow">${pLabel(p)} <span class="mut">${esc(ber?.name || '')}${p.zimmer ? ' · Zi. ' + esc(p.zimmer) : ''}</span><br>
-        ${p.status !== 'aktiv' ? `<span class="badge">${esc(p.status)}</span>` : ''}${p.iso ? '<span class="badge b-bad">ISO</span>' : ''}${(a => a ? wBadge(a) : '')(ampel(p))}${r ? `<span class="badge">${esc(r.heilmittel)} ${ri.used}/${r.einheiten}</span>${ri.w.map(wBadge).join('')}` : '<span class="badge b-bad">kein Rezept</span>'}</div><span class="mut">›</span></div>`;
+        ${p.status !== 'aktiv' ? `<span class="badge b-warn">${p.status === 'pausiert' ? `⏸ pausiert${p.pauseBis ? ' bis ' + de(p.pauseBis) : ''}` : esc(p.status)}</span>` : ''}${p.iso ? '<span class="badge b-bad">ISO</span>' : ''}${(a => a ? wBadge(a) : '')(ampel(p))}${r ? `<span class="badge">${esc(r.heilmittel)} ${ri.used}/${r.einheiten}</span>${ri.w.map(wBadge).join('')}` : '<span class="badge b-bad">kein Rezept</span>'}</div><span class="mut">›</span></div>`;
     }).join('')}</div>`;
   }
+  if (arch.length) h += `<details class="card"${q ? ' open' : ''}><summary><b>🗄 Archiv · ${arch.length}</b> <span class="mut">(nicht in der Tour)</span></summary>${arch.map(p => `<div class="li" data-a="openp" data-id="${p.id}" style="cursor:pointer"><div class="grow">${pLabel(p)}</div><span class="mut">›</span></div>`).join('')}</details>`;
   return h || `<div class="card mut">Noch keine Patienten. Tipp: Unter Mehr › Testdaten kannst du die App erst mal mit Beispielpatienten ausprobieren.</div>`;
 }
 function patientHTML(id) {
@@ -1031,7 +1070,7 @@ function patientHTML(id) {
     <div class="mut">${p.geb ? `geb. ${de(p.geb, 1)} · ` : ''}${esc(e?.name || '–')}${ber ? ' › ' + esc(ber.name) : ''}${p.zimmer ? ' · Zi. ' + esc(p.zimmer) : ''}</div>
     ${(p.aufnahme || []).length < AUFNAHME.length && byId('einrichtungen', p.einrichtungId)?.typ === 'heim' ? `<div class="mut" style="margin-top:4px">Aufnahme-Check ${(p.aufnahme || []).length}/${AUFNAHME.length} (✎ Bearbeiten)</div>` : ''}
     ${p.vertrag ? `<div class="mut">📝 Vertrag vom ${de(p.vertrag.datum, 1)} · ${esc(vertragArtText(p.vertrag.art))}</div>` : ''}
-    <div style="margin-top:6px"><span class="badge">${esc(p.kostentraeger || 'GKV')}</span>${p.status !== 'aktiv' ? `<span class="badge b-warn">${esc(p.status)}</span>` : ''}<span class="badge ${p.sturz === 'hoch' ? 'b-bad' : p.sturz === 'mittel' ? 'b-warn' : 'b-ok'}">Sturz: ${esc(p.sturz || '–')}</span>${p.hilfsmittel ? `<span class="badge">${esc(p.hilfsmittel)}</span>` : ''}</div>
+    <div style="margin-top:6px"><span class="badge">${esc(p.kostentraeger || 'GKV')}</span>${p.status !== 'aktiv' ? `<span class="badge b-warn">${p.status === 'pausiert' ? `⏸ pausiert${p.pauseBis ? ' bis ' + de(p.pauseBis) : ''}` : p.status === 'archiv' ? '🗄 archiviert' : esc(p.status)}</span><button class="btn sm" data-a="preakt" data-id="${p.id}" style="min-height:28px;padding:2px 8px">▶ wieder aufnehmen</button>` : `<button class="btn sm" data-a="pstatus" data-id="${p.id}" style="min-height:28px;padding:2px 8px" title="Aus der Tour nehmen: pausieren oder archivieren">⏸ / 🗄</button>`}<span class="badge ${p.sturz === 'hoch' ? 'b-bad' : p.sturz === 'mittel' ? 'b-warn' : 'b-ok'}">Sturz: ${esc(p.sturz || '–')}</span>${p.hilfsmittel ? `<span class="badge">${esc(p.hilfsmittel)}</span>` : ''}</div>
     <table class="vl" style="margin-top:8px">${reAdr(p) ? `<tr><td class="mut">Rechnung an</td><td>${esc(reAdr(p))}</td></tr>` : ''}<tr><td class="mut">Arzt</td><td>${esc(a?.name || '–')}</td></tr><tr><td class="mut">Behandlungsplan</td><td>${esc(plan || '–')}</td></tr><tr><td class="mut">Tourplätze</td><td>${esc(bl || '–')} · ${p.minuten || 20} Min.</td></tr>${p.notiz ? `<tr><td class="mut">Notiz</td><td>${esc(p.notiz)}</td></tr>` : ''}</table></div>
   ${(() => { const ms = live('merker').filter(m => m.patientId === id && !m.erledigt && (m.offen || (m.bis || m.datum) >= today())).sort((a, b) => a.datum < b.datum ? -1 : 1);
     return `<div class="card"><div class="row"><h3 class="grow">📌 Hinweise</h3><button class="btn sm" data-a="merknew" data-id="${id}">+ Hinweis</button></div>${ms.map(m => merkerHTML(m).replace('<span class="grow"', `<span class="badge">${de(m.datum)}</span><span class="grow"`)).join('') || '<div class="mut">Nichts vorgemerkt.</div>'}</div>`; })()}
@@ -1068,7 +1107,8 @@ function patientFields(p) {
     { k: 'reEmpf', l: 'Ergänzende Rechnungsadresse (z. B. Angehörige, Betreuer) – Name / Straße / PLZ Ort je Zeile. Erscheint auf der Übergabeliste (Zuzahlung) und auf Privatrechnungen.', t: 'textarea', ph: 'Anna Muster (Tochter)\nMusterweg 5\n29683 Bad Fallingbostel' },
     { k: 'tarif', l: 'Preise', t: 'select', o: TARIFE }, { k: 'faktor', l: 'Faktor (nur bei „GKV × Faktor“, z. B. 1,3)', t: 'number' },
     { k: 'zzBefreit', l: 'GKV: von der Zuzahlung befreit', t: 'check' },
-    { k: 'status', l: 'Status', t: 'select', o: [['aktiv', 'aktiv'], ['warteliste', 'Warteliste'], ['pausiert', 'pausiert'], ['archiv', 'archiviert']], d: 'aktiv' },
+    { k: 'status', l: 'Status (nur „aktiv“ erscheint in der Tour)', t: 'select', o: [['aktiv', 'aktiv'], ['warteliste', 'Warteliste'], ['pausiert', 'pausiert'], ['archiv', 'archiviert']], d: 'aktiv' },
+    { k: 'pauseBis', l: 'Pausiert bis (nur bei „pausiert“ – danach automatisch wieder aktiv)', t: 'date' },
   ];
 }
 function editPatient(p, preset) {
@@ -1105,7 +1145,7 @@ function editRezept(r, pid) {
       { k: 'diagnose', l: 'Diagnose(n) mit ICD – wie auf der Rechnung, z. B. (S06.5) Subduralhämatom; (G62.9) Neuropathie', t: 'textarea' },
       { k: 'status', l: 'Status', t: 'select', o: [['aktiv', 'aktiv'], ['abgeschlossen', 'abgeschlossen']] },
     ],
-    onSave: v => { blankoFix(v); const alt = r ? [r.einheiten, r.blanko, r.datum].join() : null; put('rezepte', { ...(r || { patientId: p.id }), ...v }); if (alt !== null && alt !== [v.einheiten, v.blanko, v.datum].join()) reassign(r.patientId); if (v.blanko) toast(`Blanko: Ampel grün bis ${v.einheiten} BE · gültig bis ${de(addDays(v.datum, 112))}`, 5000); },
+    onSave: v => { blankoFix(v); if (!r) askReaktiv(p); if (r?.abbruch && v.status === 'aktiv') { v.abbruch = null; v.abgegebenAm = null; } const alt = r ? [r.einheiten, r.blanko, r.datum].join() : null; put('rezepte', { ...(r || { patientId: p.id }), ...v }); if (alt !== null && alt !== [v.einheiten, v.blanko, v.datum].join()) reassign(r.patientId); if (v.blanko) toast(`Blanko: Ampel grün bis ${v.einheiten} BE · gültig bis ${de(addDays(v.datum, 112))}`, 5000); },
     onDelete: r ? () => { if (!confirm('Rezept löschen? Quittierte Besuche bleiben im Verlauf, verlieren aber die Zuordnung.')) return false; del('rezepte', r.id); return true; } : null });
 }
 function folgeRezept(pid) {
@@ -1118,6 +1158,7 @@ function folgeRezept(pid) {
       if (!v.datum) return false;
       const ri = rezeptInfo(pr);
       if (ri.rest <= 0 && pr.status !== 'abgeschlossen') put('rezepte', { ...pr, status: 'abgeschlossen' });
+      askReaktiv(p);
       put('rezepte', { patientId: pid, datum: v.datum, heilmittel: pr.heilmittel, einheiten: pr.einheiten, freq: pr.freq, hausbesuch: pr.hausbesuch, hbLeistung: pr.hbLeistung || defaultHb(p), blanko: pr.blanko, dringlich: false, arztId: pr.arztId, diagnose: pr.diagnose || '', status: 'aktiv' });
       toast(`${p.kuerzel}: neues Rezept vom ${de(v.datum)} angelegt ✓`);
     } });
@@ -1495,9 +1536,9 @@ function berichteHTML() {
   const last = live('berichte').sort(byDate).reverse().slice(0, 15);
   const res = live('rechnungen').sort((a, b) => (a.nr < b.nr ? 1 : -1));
   const offen = res.filter(r => r.status !== 'bezahlt');
-  const fertig = live('rezepte').filter(r => !r.rechnungId && rezeptInfo(r).rest <= 0 && rezDa(r).length && (byId('patienten', r.patientId)?.kostentraeger || 'GKV') !== 'GKV');
+  const fertig = live('rezepte').filter(r => !r.rechnungId && (rezeptInfo(r).rest <= 0 || r.abbruch) && rezDa(r).length && (byId('patienten', r.patientId)?.kostentraeger || 'GKV') !== 'GKV');
   const reCard = `<div class="card"><h3>💶 Rechnungen · offen ${offen.length} = ${eur(offen.reduce((s, r) => s + (r.summe || 0), 0))} €</h3>
-    ${fertig.map(r => { const p = byId('patienten', r.patientId); return `<div class="li"><div class="grow">${pLabel(p)}<br><span class="mut">${esc(rzKurz(r))} · vollständig – noch keine Rechnung</span></div><button class="btn sm pri" data-a="newre" data-id="${r.id}">💶 Rechnung</button></div>`; }).join('')}
+    ${fertig.map(r => { const p = byId('patienten', r.patientId); return `<div class="li"><div class="grow">${pLabel(p)}<br><span class="mut">${esc(rzKurz(r))} · ${r.abbruch ? `abgebrochen (${rezDa(r).length} BE)` : 'vollständig'} – noch keine Rechnung</span></div><button class="btn sm pri" data-a="newre" data-id="${r.id}">💶 Rechnung</button></div>`; }).join('')}
     ${res.slice(0, 20).map(rc => { const p = byId('patienten', rc.patientId); return `<div class="li" data-a="openre" data-id="${rc.id}" style="cursor:pointer"><div class="grow"><b>${esc(rc.nr)}</b> · ${p ? pLabel(p) : '?'}<br><span class="mut">${de(rc.datum, 1)} · ${eur(rc.summe)} €</span></div>${rc.status === 'bezahlt' ? '<span class="badge b-ok">bezahlt</span>' : '<span class="badge b-warn">offen</span>'}</div>`; }).join('') || (fertig.length ? '' : '<div class="mut">Noch keine Rechnungen. Erstellen: Patient › Rezeptkarte › 💶 Rechnung.</div>')}</div>`;
   const ym = today().slice(0, 7), mm = monatsAbschluss(ym), offAb = abgabeOffen().length;
   const monCard = `<div class="card" data-a="openmon" style="cursor:pointer"><div class="row"><div class="grow"><h3 style="margin:0 0 4px">📊 GKV-Monatsabschluss ${ymLabel(ym)}</h3>
@@ -1513,8 +1554,9 @@ function berichteHTML() {
 function newDraft(pid) {
   const p = byId('patienten', pid), r = currentRezept(p), ri = r ? rezeptInfo(r) : null, prev = latestBericht(pid);
   const vo = r ? `Die Behandlung wurde gemäß der Verordnung vom ${de(r.datum)} durchgeführt.` : 'Die Behandlung wurde gemäß der Verordnung durchgeführt.';
-  const felder = prev ? { ...JSON.parse(JSON.stringify(prev.felder)), durchfuehrung: vo }
-    : { stand: '', besonderheiten: '-', durchfuehrung: vo, abbruch: 'Die Behandlung wurde nicht abgebrochen.', fortsetzung: '', prognose: '', vorschlaege: '-' };
+  const abb = r?.abbruch ? `Die Behandlung wurde am ${de(r.abbruch.datum, 1)} abgebrochen (${r.abbruch.grund}).` : null;
+  const felder = prev ? { ...JSON.parse(JSON.stringify(prev.felder)), durchfuehrung: vo, abbruch: abb || (/wurde am .* abgebrochen \(/.test(prev.felder?.abbruch || '') ? 'Die Behandlung wurde nicht abgebrochen.' : prev.felder?.abbruch ?? 'Die Behandlung wurde nicht abgebrochen.') }
+    : { stand: '', besonderheiten: '-', durchfuehrung: vo, abbruch: abb || 'Die Behandlung wurde nicht abgebrochen.', fortsetzung: '', prognose: '', vorschlaege: '-' };
   return { patientId: pid, rezeptId: r?.id || '', arztId: r?.arztId || prev?.arztId || p.arztId || '', datum: today(), von: ri?.first || r?.datum || today(),
     modus: prev?.modus === 'fortfuehrend' ? 'fortfuehrend' : 'bis', bis: ri?.bisVor || today(), felder, ausBericht: prev?.datum || null };
 }
@@ -1777,6 +1819,12 @@ const A = {
   printrec: () => printCanvases([renderRecovery(S.recCode)]),
   hbfix: d => { const r = byId('rezepte', d.id), dh = defaultHb(byId('patienten', r.patientId)); put('rezepte', { ...r, hbLeistung: dh }); toast(`Hausbesuch-Art: ${HB_KURZ[dh] || dh} ✓`); render(); },
   pausecode: d => { const r = byId('rezepte', d.id), da = rezDa(r), i = da.findIndex(v => v.datum === d.k); if (i < 0 || !da[i + 1]) return; const k = askPause(r, d.k, da[i + 1].datum); if (k === '') toast('Bitte K, F oder T eingeben'); else if (k) toast(`Vermerk ${k} gespeichert ✓`); render(); },
+  pstatus: d => { const p = byId('patienten', d.id); openForm({ title: `${p.kuerzel} aus der Tour nehmen`, saveLabel: 'Übernehmen', obj: { weiter: 'pause', pauseBis: addDays(today(), 56) }, fields: [
+    { k: 'weiter', l: 'Was soll passieren?', t: 'select', o: [['pause', '⏸ pausieren bis … – danach automatisch wieder in der Tour'], ['archiv', '🗄 komplett raus (archivieren, Daten bleiben gespeichert)']] },
+    { k: 'pauseBis', l: 'Pause bis (nur bei ⏸)', t: 'date' },
+    { k: 'html', t: 'html', html: '<div class="mut">Laufende Rezepte bleiben unverändert – zum vorzeitigen Beenden auf der Rezeptkarte ⏹ nutzen. Endgültig löschen: Bearbeiten › Löschen.</div>' }],
+    onSave: v => { toast(patientWeiter(p, v.weiter, v.pauseBis), 5000); } }); },
+  preakt: d => { const p = byId('patienten', d.id); put('patienten', { ...p, status: 'aktiv', pauseBis: '' }); toast(`${p.kuerzel} ist wieder aktiv${(p.bloecke || []).length ? ' und in der Tour' : ' – Tourplatz zuweisen (Bearbeiten)'}`, 4000); render(); },
   setday: d => { S.date = d.d; render(); },
   merknew: d => editMerker(null, d.id, d.d),
   merkedit: d => editMerker(byId('merker', d.id)),
@@ -1876,7 +1924,7 @@ const A = {
     const r = byId('rezepte', d.id);
     if (r.abgegebenAm) { if (!confirm(`Abgabe vom ${de(r.abgegebenAm)} rückgängig machen?`)) return; put('rezepte', { ...r, abgegebenAm: null }); render(); return; }
     const ri = rezeptInfo(r);
-    if (ri.rest > 0 && !confirm(`Rezept ist nicht voll (${ri.used}/${r.einheiten}) – trotzdem als abgeschlossen abgeben?`)) return;
+    if (ri.rest > 0 && !r.abbruch && r.status !== 'abgeschlossen') return rezeptAbbruch(r);
     put('rezepte', { ...r, abgegebenAm: today(), status: 'abgeschlossen' }); toast('📤 Als abgegeben markiert'); render();
   },
   alleab: () => { const l = abgabeOffen(); if (!confirm(`${l.length} Rezept(e) heute als abgegeben markieren?`)) return; for (const r of l) put('rezepte', { ...r, abgegebenAm: today(), status: 'abgeschlossen' }); render(); },
@@ -1981,6 +2029,7 @@ const A = {
   },
   rzcopy: d => copyText(rzText(byId('rezepte', d.id)), 'Behandlungstage kopiert ✓'),
   rzprint: d => { const r = byId('rezepte', d.id); printCanvases(renderNachweis([r], byId('patienten', r.patientId)?.kuerzel || '')); },
+  rzabbruch: d => rezeptAbbruch(byId('rezepte', d.id)),
   rzdone: d => { const r = byId('rezepte', d.id); put('rezepte', { ...r, status: 'abgeschlossen' }); toast('Rezept abgeschlossen'); render(); },
   ovprint: () => { const [a, z] = ovRange(), rs = ovRezepte(a, z); if (!rs.length) return toast('Keine Rezepte im Zeitraum'); printCanvases(renderNachweis(rs, `${de(a, 1)} – ${de(z, 1)}${S.ov.eid ? ' · ' + byId('einrichtungen', S.ov.eid)?.name : ''}`)); },
   ovcopy: () => { const [a, z] = ovRange(); copyText(ovRezepte(a, z).map(rzText).join('\n\n'), 'Alle Rezepte kopiert ✓'); },
@@ -2332,7 +2381,7 @@ function openScanReview(x, pid) {
         const [einrichtungId, bereichId] = (v.ort || '|').split('|');
         p = { name: v.name, vorname: v.vorname, geb: v.geb, geschlecht: v.geschlecht, strasse: v.strasse, plzort: v.plzort, einrichtungId, bereichId, zimmer: v.zimmer, kostentraeger: v.kostentraeger, zzBefreit: v.zzBefreit, status: 'aktiv', minuten: 20, plan: [], sturz: 'niedrig' };
         p.kuerzel = autoKuerzel(p); p.bloecke = einrichtungId ? defaultBloecke(einrichtungId, bereichId) : [];
-      } else { p = { ...byId('patienten', v.ziel) }; if (v.zzBefreit && !p.zzBefreit) p.zzBefreit = true; }
+      } else { askReaktiv(byId('patienten', v.ziel)); p = { ...byId('patienten', v.ziel) }; if (v.zzBefreit && !p.zzBefreit) p.zzBefreit = true; }
       blankoFix(v);
       let arztId = v.arztId;
       if (arztId === 'neu') { const a = put('aerzte', { name: x.arzt_name, kurz: x.arzt_kurz || '', anrede: x.arzt_geschlecht === 'w' ? `Sehr geehrte Frau ${x.arzt_kurz || x.arzt_name}` : x.arzt_geschlecht === 'm' ? `Sehr geehrter Herr ${x.arzt_kurz || x.arzt_name}` : 'Sehr geehrte Damen und Herren', fax: '' }); arztId = a.id; }
