@@ -44,7 +44,8 @@ label.cb{display:flex;gap:8px;align-items:center;padding:6px 0;font-size:15px;co
 label.cb input{width:20px;height:20px}
 .cbs{margin-top:4px;border:1px solid var(--line);border-radius:10px;padding:4px 10px;max-height:240px;overflow:auto;background:#fff}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
-.badge{display:inline-block;font-size:12px;padding:2px 8px;border-radius:999px;background:#eef0f3;color:#374151;margin:2px 4px 2px 0;white-space:nowrap}
+.badge{display:inline-block;font-size:12px;padding:2px 8px;border-radius:999px;background:#eef0f3;color:#374151;margin:2px 4px 2px 0;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
+.badge.b-bad,.badge.b-warn,.badge.b-blue{white-space:normal}
 .b-ok{background:var(--okbg);color:#14532d}.b-warn{background:var(--warnbg);color:#78350f}.b-bad{background:var(--badbg);color:#7f1d1d}.b-blue{background:var(--bluebg);color:#1e3a8a}
 .pt{border-top:1px solid var(--line);padding:10px 4px}
 .pt:first-of-type{border-top:0}
@@ -126,7 +127,7 @@ table.vl td{border-bottom:1px solid var(--line);padding:6px 4px;vertical-align:t
    Aufbau: Hilfsfunktionen → Verschlüsselung/Speicher → Datenmodell →
            Fachlogik (Rezepte, Tour) → Druck/Fax → Ansichten → Aktionen
    ========================================================================= */
-const APP_VERSION = '0.17.0';
+const APP_VERSION = '0.19.0';
 const SCHEMA = 2;
 
 /* ---------- Hilfsfunktionen ---------- */
@@ -139,6 +140,7 @@ const pad = n => String(n).padStart(2, '0');
 const isoOf = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 const today = () => isoOf(new Date());
 const parseISO = s => { const [y,m,d] = s.split('-').map(Number); return new Date(y, m-1, d); };
+const addMon = (s, n) => { const [y, m, d] = s.split('-').map(Number), t = new Date(y, m - 1 + n, 1), last = new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate(); t.setDate(Math.min(d, last)); return isoOf(t); };
 const addDays = (s, n) => { const d = parseISO(s); d.setDate(d.getDate()+n); return isoOf(d); };
 const diffDays = (a, b) => Math.round((parseISO(b) - parseISO(a)) / 864e5); // b − a
 const de = (s, long) => { if (!s) return ''; const [y,m,d] = s.split('-'); return `${d}.${m}.${long ? y : y.slice(2)}`; };
@@ -438,6 +440,21 @@ function editMerker(m, pid, ab) {
     onDelete: m ? () => { del('merker', m.id); return true; } : null });
 }
 function openUb(pid, d) { return live('unterbrechungen').find(u => u.patientId === pid && u.von <= d && (!u.bis || u.bis >= d)); }
+function ubIn(pid, a, b) { return live('unterbrechungen').find(u => u.patientId === pid && u.von <= b && (!u.bis || u.bis >= a)); }
+const PCODE = { K: 'Krankheit (Patient/Therapeut, auch KH/Reha)', F: 'Ferien/Urlaub (Patient/Therapeut)', T: 'therapeutisch indiziert, mit Arzt abgestimmt' };
+function pausenOf(r) { // Unterbrechungen > 14 Tage zwischen zwei Behandlungen desselben Rezepts
+  const da = rezDa(r), out = [];
+  for (let i = 1; i < da.length; i++) { const von = da[i - 1].datum, bis = da[i].datum, g = diffDays(von, bis);
+    if (g > 14) { const ub = ubIn(r.patientId, von, bis), c = r.pausen?.[von] || (ub?.typ === 'kh' ? 'K' : ''); out.push({ von, bis, g, code: c, auto: !r.pausen?.[von] && !!c }); } }
+  return out;
+}
+function askPause(r, von, bis, vorschlag) {
+  const c = prompt(`Pause ${de(von)} – ${de(bis)} (${diffDays(von, bis)} Tage, mehr als 14).\nVermerk für die Kasse (Buchstabe):\n\nK = ${PCODE.K}\nF = ${PCODE.F} (auch „U“)\nT = ${PCODE.T}`, vorschlag || r.pausen?.[von] || '');
+  if (c === null) return null;
+  let k = c.trim().toUpperCase().slice(0, 1); if (k === 'U') k = 'F';
+  if (!PCODE[k]) return '';
+  put('rezepte', { ...r, pausen: { ...(r.pausen || {}), [von]: k } }); return k;
+}
 function hatUb(pid, a, b) { return live('unterbrechungen').some(u => u.patientId === pid && u.von <= b && (!u.bis || u.bis >= a)); }
 /* Blankoverordnung (Schulter, DG EX): Ampel grün bis 18 BE, bei Frakturen bis 26 BE; 16 Wochen gültig; PD am 1. Termin vor der Behandlung */
 const istFraktur = diag => /\bS42|fraktur/i.test(String(diag || ''));
@@ -454,21 +471,30 @@ function rezeptInfo(r, d = today()) {
   const da = rezDa(r);
   const used = da.length, rest = (Number(r.einheiten) || 0) - used;
   const first = da[0]?.datum || null, last = da[da.length - 1]?.datum || null;
-  // Fristen konservativ gerechnet: Ausstellungstag zählt als Tag 1
-  const beginnBis = addDays(r.datum, r.dringlich ? 13 : 27);
+  // Beginnfrist: 28 Kalendertage nach Ausstellung (dringlich: 14), Ausstellungstag zählt nicht mit
+  const beginnBis = addDays(r.datum, r.dringlich ? 14 : 28);
   const blankoBis = r.blanko ? addDays(r.datum, 112) : null; // 16 Wochen – letzter Tag = gleicher Wochentag wie Ausstellung
+  // Gültigkeit (Rahmenvertrag § 125 SGB V): bis 6 BE 3 Monate, mehr als 6 BE 6 Monate ab 1. Behandlungstag; Blanko 16 Wochen ab Ausstellung
+  const gueltigBis = r.blanko ? blankoBis : first ? addMon(first, (Number(r.einheiten) || 0) <= 6 ? 3 : 6) : null;
   const w = [];
-  if (r.status === 'abgeschlossen') return { used, rest, first, last, beginnBis, blankoBis, w: [{ lvl: '', txt: 'abgeschlossen' }], folge: false, bisVor: last };
+  if (r.status === 'abgeschlossen') return { used, rest, first, last, beginnBis, blankoBis, gueltigBis, w: [{ lvl: '', txt: 'abgeschlossen' }], folge: false, bisVor: last };
   const gkv = (byId('patienten', r.patientId)?.kostentraeger || 'GKV') === 'GKV'; // HeilM-RL-Fristen gelten nur für Kassenrezepte
   if (gkv && !first) {
     const left = diffDays(d, beginnBis);
     if (left < 0) w.push({ lvl: 'bad', txt: `Beginnfrist abgelaufen (${de(beginnBis)})` });
     else if (left <= 7) w.push({ lvl: 'warn', txt: `Beginn bis ${de(beginnBis)}` });
   }
+  if (gkv && first && first > beginnBis) w.push({ lvl: 'bad', txt: `Beginn zu spät: 1. Behandlung ${de(first)}, Frist war ${de(beginnBis)}${r.dringlich ? ' (dringlich, 14 T.)' : ' (28 T.)'}` });
+  if (gkv && !r.blanko) for (const pz of pausenOf(r)) if (!pz.code) w.push({ lvl: 'bad', txt: `Pause ${de(pz.von)}–${de(pz.bis)} (${pz.g} T.) – Vermerk K/F/T fehlt` });
   if (gkv && last && !r.blanko && last <= d) {
-    const gap = diffDays(last, d), ub = hatUb(r.patientId, last, d);
+    const gap = diffDays(last, d), ub = hatUb(r.patientId, last, d) || !!r.pausen?.[last];
     if (gap > 14) w.push({ lvl: ub ? 'blue' : 'bad', txt: `${gap} Tage ohne Behandlung${ub ? ' (Unterbrechung dokumentiert)' : ''}` });
     else if (gap >= 10) w.push({ lvl: 'warn', txt: `Nächste Behandlung bis ${de(addDays(last, 14))}` });
+  }
+  if (gkv && !r.blanko && gueltigBis && rest > 0) {
+    const left = diffDays(d, gueltigBis);
+    if (left < 0) w.push({ lvl: 'bad', txt: `Gültigkeit abgelaufen (${de(gueltigBis)}) – abbrechen & abrechnen` });
+    else if (left <= 21) w.push({ lvl: 'warn', txt: `Gültig nur noch bis ${de(gueltigBis)} (${left} T.)` });
   }
   if (gkv && blankoBis) {
     const left = diffDays(d, blankoBis);
@@ -481,16 +507,18 @@ function rezeptInfo(r, d = today()) {
   } else if (rest <= 0) w.push({ lvl: 'warn', txt: 'Rezept voll' });
   else if (rest <= 3) w.push({ lvl: 'warn', txt: `Noch ${rest} – Folge-VO anfordern` });
   const freq = Number(r.freq) || 1;
-  const bisVor = rest > 0 ? addDays(d, Math.ceil(rest / freq * 7)) : last;
-  const folge = rest <= 3 || (blankoBis && diffDays(d, blankoBis) <= 21);
-  return { used, rest, first, last, beginnBis, blankoBis, w, bisVor, folge };
+  let bisVor = rest > 0 ? addDays(d, Math.ceil(rest / freq * 7)) : last;
+  if (gueltigBis && bisVor > gueltigBis) bisVor = gueltigBis;
+  const folge = rest <= 3 || (gueltigBis && diffDays(d, gueltigBis) <= 21);
+  return { used, rest, first, last, beginnBis, blankoBis, gueltigBis, w, bisVor, folge };
 }
 function rezeptFehler(r, d) {
   if ((byId('patienten', r.patientId)?.kostentraeger || 'GKV') !== 'GKV') return null;
   const ri = rezeptInfo(r, d);
-  if (!ri.first && d > ri.beginnBis) return `Die Beginnfrist dieser Verordnung ist am ${de(ri.beginnBis)} abgelaufen.`;
+  if (!ri.first && d > ri.beginnBis) return `Die Beginnfrist dieser Verordnung (${r.dringlich ? '14 Tage – dringlicher Behandlungsbedarf' : '28 Tage'}) ist am ${de(ri.beginnBis)} abgelaufen.`;
   if (r.blanko && d > ri.blankoBis) return `Der 16-Wochen-Zeitraum der Blankoverordnung endete am ${de(ri.blankoBis)}.`;
-  if (!r.blanko && ri.last && ri.last < d && diffDays(ri.last, d) > 14 && !hatUb(r.patientId, ri.last, d)) return `Seit der letzten Behandlung (${de(ri.last)}) sind mehr als 14 Tage vergangen – ohne dokumentierte Unterbrechung.`;
+  if (!r.blanko && ri.gueltigBis && d > ri.gueltigBis) return `Die Verordnung ist nur bis ${de(ri.gueltigBis)} gültig (${(Number(r.einheiten) || 0) <= 6 ? '3' : '6'} Monate ab 1. Behandlung).`;
+  if (!r.blanko && ri.last && ri.last < d && diffDays(ri.last, d) > 14 && !hatUb(r.patientId, ri.last, d) && !r.pausen?.[ri.last]) return `Seit der letzten Behandlung (${de(ri.last)}) sind mehr als 14 Tage vergangen – ohne dokumentierte Unterbrechung.`;
   return null;
 }
 function pickRezept(p, d) {
@@ -518,10 +546,10 @@ function prevRezept(pid) { return live('rezepte').filter(r => r.patientId === pi
 function reassign(pid) {
   const rs = live('rezepte').filter(r => r.patientId === pid).sort(byDate);
   const vs = live('besuche').filter(v => v.patientId === pid).sort(byDate);
-  const cnt = new Map(), daRz = []; let ch = 0;
+  const cnt = new Map(), daRz = [], ende = new Map(); let ch = 0;
   for (const v of vs.filter(v => v.status === 'da' && !v.hist)) {
-    const t = rs.find(r => r.datum <= v.datum && (cnt.get(r.id) || 0) < (Number(r.einheiten) || 0) && (!r.blanko || v.datum <= addDays(r.datum, 112)));
-    const id = t?.id || ''; if (t) cnt.set(t.id, (cnt.get(t.id) || 0) + 1); daRz.push([v.datum, id]);
+    const t = rs.find(r => r.datum <= v.datum && (cnt.get(r.id) || 0) < (Number(r.einheiten) || 0) && (!r.blanko || v.datum <= addDays(r.datum, 112)) && (!ende.has(r.id) || v.datum <= ende.get(r.id)));
+    const id = t?.id || ''; if (t) { if (!cnt.get(t.id) && !t.blanko) ende.set(t.id, addMon(v.datum, (Number(t.einheiten) || 0) <= 6 ? 3 : 6)); cnt.set(t.id, (cnt.get(t.id) || 0) + 1); } daRz.push([v.datum, id]);
     if ((v.rezeptId || '') !== id) { put('besuche', { ...v, rezeptId: id }); ch++; }
   }
   for (const v of vs.filter(v => (v.status === 'abgesagt' || v.status === 'ausfall') && !v.hist)) {
@@ -579,11 +607,11 @@ function rezeptKarteHTML(pid) {
   const hist = live('besuche').filter(v => v.patientId === pid && v.hist).sort(byDate);
   const blocks = rs.map((r, i) => {
     const ri = rezeptInfo(r), da = rezDa(r), voll = ri.rest <= 0;
-    const zr = da.length ? `behandelt ${de(da[0].datum)} – ${de(da[da.length - 1].datum)}` : 'noch keine Behandlung';
+    const zr = (da.length ? `behandelt ${de(da[0].datum)} – ${de(da[da.length - 1].datum)}` : `noch keine Behandlung · Beginn bis ${de(ri.beginnBis)}`) + (!r.blanko && ri.gueltigBis && !voll && r.status !== 'abgeschlossen' ? ` · gültig bis <b>${de(ri.gueltigBis)}</b>` : '');
     return `<div class="rzb${voll ? ' full' : ''}"><div class="row"><div class="grow"><b>VO ${de(r.datum)}</b> · ${esc(r.heilmittel)} ${r.einheiten}x${r.hausbesuch ? ` <span class="badge b-blue" title="${esc(byId('leistungen', r.hbLeistung || defaultHb(byId('patienten', r.patientId)))?.text || '')}">${hbKurz(r)}</span>` : ''}${(() => { const pp = byId('patienten', r.patientId), dh = defaultHb(pp); return r.hausbesuch && r.hbLeistung && r.hbLeistung !== dh && r.status !== 'abgeschlossen' ? ` <button class="btn sm" data-a="hbfix" data-id="${r.id}" style="min-height:28px;padding:2px 8px;background:var(--warnbg)" title="Laut Wohnort wäre ${HB_KURZ[dh] || dh} üblich">⚠ ${hbKurz(r)} → ${HB_KURZ[dh] || dh}?</button>` : ''; })()}${r.blanko ? ` · <b>Blanko</b> bis ${de(ri.blankoBis)} · 🚦 grün bis ${r.einheiten} BE` : ''}<br><span class="mut">${zr}</span></div>
       ${r.bericht ? '<span class="badge b-blue">+ Bericht</span>' : ''}<span class="badge${voll ? ' b-ok' : ''}">${voll ? '✓ ' : ''}${ri.used}/${r.einheiten}</span>${r.status === 'abgeschlossen' ? '<span class="badge">abgeschl.</span>' : ''}</div>
       ${voll ? '' : ri.w.filter(w => w.lvl === 'bad' || w.lvl === 'warn').map(wBadge).join('')}
-      <div class="dg">${r.blanko && da.length ? `<span title="Physiotherapeutische Diagnostik – am 1. Termin vor der Behandlung, eigene Zeile auf der Rückseite"><b>PD</b> ${de(da[0].datum)}</span>` : ''}${da.map((v, j) => `<span data-a="editvisit" data-id="${v.id}"><b>${j + 1}.</b> ${de(v.datum)}</span>`).join('') || '<span class="out">–</span>'}</div>
+      <div class="dg">${r.blanko && da.length ? `<span title="Physiotherapeutische Diagnostik – am 1. Termin vor der Behandlung, eigene Zeile auf der Rückseite"><b>PD</b> ${de(da[0].datum)}</span>` : ''}${(() => { const pz = new Map((isGKV(r) && !r.blanko ? pausenOf(r) : []).map(x => [x.von, x])); return da.map((v, j) => `<span data-a="editvisit" data-id="${v.id}"><b>${j + 1}.</b> ${de(v.datum)}</span>${(x => x ? `<span data-a="pausecode" data-id="${r.id}" data-k="${x.von}" style="cursor:pointer;${x.code ? '' : 'background:#fee2e2;color:#991b1b;'}" title="Pause ${x.g} Tage – antippen für Vermerk">⏸ ${x.g} T. · ${x.code ? `<b>${x.code}</b>${x.auto ? ' (KH)' : ''}` : '<b>Vermerk?</b>'}</span>` : '')(pz.get(v.datum))}`).join(''); })() || '<span class="out">–</span>'}</div>
       <div class="row" style="margin-top:8px">${i > 0 && da.length ? `<button class="btn sm" data-a="mvvisit" data-id="${da[0].id}" data-to="${rs[i - 1].id}" title="Ersten Termin dem vorherigen Rezept zuordnen">⬆ 1. Termin</button>` : ''}${i < rs.length - 1 && da.length ? `<button class="btn sm" data-a="mvvisit" data-id="${da[da.length - 1].id}" data-to="${rs[i + 1].id}" title="Letzten Termin dem nächsten Rezept zuordnen">⬇ letzter Termin</button>` : ''}
       ${rzGeldHTML(r)}<span class="grow"></span><button class="btn sm" data-a="scanback" data-id="${r.id}" title="Rückseite/Karteikarte abfotografieren – Behandlungstage übernehmen">📷</button><button class="btn sm" data-a="rzcopy" data-id="${r.id}" title="Termine kopieren">📋</button><button class="btn sm" data-a="rzprint" data-id="${r.id}" title="Nachweis drucken">🖨</button><button class="btn sm" data-a="editrz" data-id="${r.id}">✎</button></div></div>`;
   }).join('');
@@ -1748,6 +1776,7 @@ const A = {
   codeok: () => { if (!$('#recok')?.checked) return toast('Bitte bestätigen, dass du den Schlüssel aufbewahrt hast.'); S.lock = null; S.recCode = null; render(false); if (!DB.settings.name) { S.tab = 'mehr'; openView({ type: 'sub', k: 'sync' }); toast('Tipp: Hast du eine Startdaten-Datei? Hier unter „Startdaten einlesen“. Sonst: Mehr › Praxis & Absender.', 7000); } },
   printrec: () => printCanvases([renderRecovery(S.recCode)]),
   hbfix: d => { const r = byId('rezepte', d.id), dh = defaultHb(byId('patienten', r.patientId)); put('rezepte', { ...r, hbLeistung: dh }); toast(`Hausbesuch-Art: ${HB_KURZ[dh] || dh} ✓`); render(); },
+  pausecode: d => { const r = byId('rezepte', d.id), da = rezDa(r), i = da.findIndex(v => v.datum === d.k); if (i < 0 || !da[i + 1]) return; const k = askPause(r, d.k, da[i + 1].datum); if (k === '') toast('Bitte K, F oder T eingeben'); else if (k) toast(`Vermerk ${k} gespeichert ✓`); render(); },
   setday: d => { S.date = d.d; render(); },
   merknew: d => editMerker(null, d.id, d.d),
   merkedit: d => editMerker(byId('merker', d.id)),
@@ -1762,7 +1791,15 @@ const A = {
     if (dt > today() && !confirm(`Der ${de(dt)} liegt in der Zukunft. Trotzdem eintragen?`)) return;
     if (s === 'da') {
       if (!r) { if (!confirm('Kein gültiges Rezept vorhanden. Trotzdem als behandelt quittieren?')) return; }
-      else { const f = rezeptFehler(r, dt); if (f && !confirm(`⚠ ${f}\n\nTrotzdem quittieren?`)) return; }
+      else {
+        const ri0 = rezeptInfo(r, dt);
+        if ((p.kostentraeger || 'GKV') === 'GKV' && !r.blanko && ri0.last && ri0.last < dt && diffDays(ri0.last, dt) > 14 && !r.pausen?.[ri0.last]) {
+          const ub = ubIn(p.id, ri0.last, dt), k = askPause(r, ri0.last, dt, ub?.typ === 'kh' ? 'K' : '');
+          if (k === null) return;
+          if (!k && !confirm('Ohne gültigen Vermerk (K/F/T) quittieren? Die Kasse kann das Rezept dann beanstanden.')) return;
+        }
+        const f = rezeptFehler(byId('rezepte', r.id), dt); if (f && !confirm(`⚠ ${f}\n\nTrotzdem quittieren?`)) return;
+      }
     }
     put('besuche', { ...(ex || {}), patientId: p.id, datum: dt, status: s, rezeptId: r?.id || '', massnahmen: s === 'da' ? [...(p.plan || [])] : [], notiz: ex?.notiz || '' });
     render();
@@ -2381,11 +2418,13 @@ function openKarteReview(x, pid) {
 }
 function verlaufStat(pid) {
   const bs = live('besuche').filter(v => v.patientId === pid), vs = bs.filter(v => v.status === 'da').map(v => v.datum).sort();
-  if (vs.length < 4) return '';
+  const cr = currentRezept(byId('patienten', pid)), cri = cr ? rezeptInfo(cr) : null;
+  const gz = cri?.gueltigBis && cri.rest > 0 && cr.status !== 'abgeschlossen' ? (() => { const l = diffDays(today(), cri.gueltigBis); return ` · aktuelles Rezept ${l < 0 ? `<b style="color:#b91c1c">seit ${de(cri.gueltigBis)} abgelaufen</b>` : `gültig bis <b>${de(cri.gueltigBis)}</b> (noch ${l} Tag${l === 1 ? '' : 'e'}, ${cri.rest} BE offen)`}`; })() : '';
+  if (vs.length < 4) return gz ? `<div class="mut" style="margin-bottom:8px">📅${gz.slice(2)}</div>` : '';
   const wo = Math.max(1, diffDays(vs[0], vs[vs.length - 1]) / 7); let gap = 0, ga = null;
   for (let i = 1; i < vs.length; i++) { const g = diffDays(vs[i - 1], vs[i]); if (g > gap) { gap = g; ga = [vs[i - 1], vs[i]]; } }
   const ab = bs.filter(v => v.status === 'abgesagt' || v.status === 'ausfall').length;
-  return `<div class="mut" style="margin-bottom:8px">📈 ${vs.length} Behandlungen seit ${de(vs[0])} · Ø ${(vs.length / wo).toFixed(1).replace('.', ',')}/Woche · längste Pause ${gap} Tage (${de(ga[0])} – ${de(ga[1])})${ab ? ` · Absagen/Ausfälle ${ab} (${Math.round(ab / (ab + vs.length) * 100)} %)` : ''}</div>`;
+  return `<div class="mut" style="margin-bottom:8px">📈 ${vs.length} Behandlungen seit ${de(vs[0])} · Ø ${(vs.length / wo).toFixed(1).replace('.', ',')}/Woche · längste Pause ${gap} Tage (${de(ga[0])} – ${de(ga[1])})${ab ? ` · Absagen/Ausfälle ${ab} (${Math.round(ab / (ab + vs.length) * 100)} %)` : ''}${gz}</div>`;
 }
 
 /* ---------- KI: alten Therapiebericht (PDF/Foto) einlesen ---------- */
