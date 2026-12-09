@@ -86,6 +86,16 @@ table.vl td{border-bottom:1px solid var(--line);padding:6px 4px;vertical-align:t
 .mx td.c-au{background:var(--badbg)!important;color:#7f1d1d;cursor:pointer}
 .mx td.c-kh{color:var(--blue)}
 .mx tfoot td{font-weight:600;background:#f8fafc;position:sticky;bottom:0}
+.wk{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:8px}
+.wk button{border:1px solid var(--line);background:#fff;border-radius:8px;padding:4px 0;font-size:12px;line-height:1.25;cursor:pointer;font-family:inherit;color:var(--ink)}
+.wk button.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+.wk .mk{display:block;color:#b45309;font-weight:700}.wk button.on .mk{color:#fde68a}
+.mkr{background:var(--warnbg);border:1px solid #f5d08a;border-radius:10px;padding:6px 8px;margin-top:6px;font-size:14px;color:#78350f;display:flex;gap:6px;align-items:center}
+.redact{position:fixed;inset:0;background:#111827;z-index:80;display:flex;flex-direction:column;color:#fff}
+.redact .rtop{padding:10px 12px;font-size:14px;line-height:1.4}
+.redact .rwrap{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:0 6px}
+.redact canvas{max-width:100%;max-height:100%;touch-action:none;display:block}
+.redact .rbtns{display:flex;gap:6px;padding:10px;flex-wrap:wrap}.redact .rbtns .btn{flex:1}
 .seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
 .seg button{flex:1;border:0;background:#fff;padding:9px 10px;font-size:14px;cursor:pointer;font-family:inherit}
 .seg button.on{background:var(--pri);color:#fff}
@@ -116,7 +126,7 @@ table.vl td{border-bottom:1px solid var(--line);padding:6px 4px;vertical-align:t
    Aufbau: Hilfsfunktionen → Verschlüsselung/Speicher → Datenmodell →
            Fachlogik (Rezepte, Tour) → Druck/Fax → Ansichten → Aktionen
    ========================================================================= */
-const APP_VERSION = '0.13.0';
+const APP_VERSION = '0.15.0';
 const SCHEMA = 2;
 
 /* ---------- Hilfsfunktionen ---------- */
@@ -195,7 +205,7 @@ function save() { setDirty(true); clearTimeout(saveT); saveT = setTimeout(async 
 async function flush() { if (saveT) { clearTimeout(saveT); saveT = null; await persist(); setDirty(false); } }
 
 /* ---------- Datenmodell ---------- */
-const COLS = ['einrichtungen', 'bloecke', 'aerzte', 'patienten', 'rezepte', 'besuche', 'unterbrechungen', 'berichte', 'bausteine', 'massnahmen', 'leistungen', 'rechnungen'];
+const COLS = ['einrichtungen', 'bloecke', 'aerzte', 'patienten', 'rezepte', 'besuche', 'unterbrechungen', 'berichte', 'bausteine', 'massnahmen', 'leistungen', 'rechnungen', 'merker'];
 // Google-Client-ID ist kein Geheimnis (nur für https://borisgraus.github.io freigeschaltet)
 const SET_DEF = { gClientId: '434721981189-jidm5n1t972ci2usbcgks0c4k2ed7krd.apps.googleusercontent.com', auszahlungMonate: 2, provision: 65, opticaProz: 3, hpTitel: 'Sektoraler Heilpraktiker für Physiotherapie', steigAb: '2027-01-01', steigProz: 2.83, zzAb: '2027-01-01', zzFixAlt: 10, zzFixNeu: 15, reNext: 5327, zahlungsziel: 2,
   briefkopf: '', strasse: '', plzort: '',
@@ -404,6 +414,27 @@ const pLabel = p => `<span class="nm">${esc(p.kuerzel || '?')}</span>${S.names &
 const rzWunsch = r => `${r.einheiten}x ${r.heilmittel}${r.hausbesuch ? ' mit Hausbesuch' : ''}`;
 const rzKurz = r => `${r.heilmittel} ${r.einheiten}x · VO ${de(r.datum)}${r.hausbesuch ? ' · HB' : ''}${r.blanko ? ' · Blanko' : ''}${r.dringlich ? ' · dringlich' : ''}`;
 
+/* ---------- Merker: Hinweise zu einem Tag ---------- */
+const MART = [['info', 'ℹ️', 'Info / Wunsch'], ['absage', '🚫', 'Kommt nicht / hat was vor'], ['mitbringen', '🛍', 'Mitbringen / erledigen'], ['kh', '🏥', 'Krankenhaus / weg']];
+const martIc = a => (MART.find(m => m[0] === a) || MART[0])[1];
+function merkerAm(d, pid) { return live('merker').filter(m => !m.erledigt && (!pid || m.patientId === pid) && m.datum <= d && (m.offen || (m.bis || m.datum) >= d)).sort((a, b) => a.datum < b.datum ? -1 : 1); }
+function merkerZahl(d) { return live('merker').filter(m => !m.erledigt && (m.offen ? m.datum === d : m.datum <= d && (m.bis || m.datum) >= d)).length; }
+function nextTourTag(p, ab) { const tags = new Set(live('bloecke').filter(b => (p.bloecke || []).includes(b.id)).map(b => b.tag)); for (let i = 1; i <= 14; i++) { const d = addDays(ab, i); if (tags.has(wd(d))) return d; } return addDays(ab, 1); }
+function merkerHTML(m, mitName) {
+  const p = mitName ? byId('patienten', m.patientId) : null;
+  return `<div class="mkr"><span class="grow" data-a="merkedit" data-id="${m.id}" style="cursor:pointer">${martIc(m.art)} ${p ? `<b>${esc(p.kuerzel)}</b> ` : ''}${esc(m.text)}${m.bis && m.bis !== m.datum ? ` <span class="mut">(${de(m.datum)} – ${de(m.bis)})</span>` : m.offen ? ` <span class="mut">(seit ${de(m.datum)}, bis erledigt)</span>` : mitName ? '' : ''}</span><button class="btn sm" data-a="merkok" data-id="${m.id}" style="min-height:30px;padding:2px 8px" title="Erledigt">✓</button></div>`;
+}
+function editMerker(m, pid, ab) {
+  const p = byId('patienten', m?.patientId || pid);
+  openForm({ title: `📌 Hinweis · ${p?.kuerzel || ''}`, saveLabel: 'Speichern', obj: m || { art: 'info', text: '', datum: nextTourTag(p, ab || today()), bis: '', offen: false }, fields: [
+    { k: 'art', l: 'Art', t: 'select', o: MART.map(([k, i, l]) => [k, `${i} ${l}`]) },
+    { k: 'text', l: 'Hinweis', t: 'textarea', req: 1, ph: 'z. B. Arzttermin, kommt nicht · Zeitung mitbringen · ab Montag im KH' },
+    { k: 'datum', l: 'An welchem Tag anzeigen? (vorgeschlagen: nächster Tourtag)', t: 'date', req: 1 },
+    { k: 'bis', l: 'Bis (nur wenn mehrere Tage, z. B. Krankenhaus/Urlaub)', t: 'date' },
+    { k: 'offen', l: 'Ab dem Tag jeden Tag anzeigen, bis ich es abhake (z. B. Mitbringen)', t: 'check' }],
+    onSave: v => { if (!v.text?.trim()) return false; if (v.bis && v.bis < v.datum) v.bis = ''; put('merker', { ...(m || {}), ...v, patientId: p.id, erledigt: false }); toast(`📌 Hinweis für ${de(v.datum)} gespeichert`); },
+    onDelete: m ? () => { del('merker', m.id); return true; } : null });
+}
 function openUb(pid, d) { return live('unterbrechungen').find(u => u.patientId === pid && u.von <= d && (!u.bis || u.bis >= d)); }
 function hatUb(pid, a, b) { return live('unterbrechungen').some(u => u.patientId === pid && u.von <= b && (!u.bis || u.bis >= a)); }
 function rezDa(r) { return live('besuche').filter(v => v.rezeptId === r.id && v.status === 'da').sort(byDate); }
@@ -882,8 +913,11 @@ function heuteHTML() {
   let h = `<div class="card"><div class="row"><button class="btn sm" data-a="day" data-n="-1">◀</button>
     <div class="grow" style="text-align:center"><b>${WTAG[parseISO(d).getDay()]}, ${de(d, 1)}</b>${d !== today() ? ` <button class="btn sm" data-a="day" data-n="0">Heute</button>` : ''}</div>
     <button class="btn sm" data-a="day" data-n="1">▶</button></div>
+    <div class="wk">${[0, 1, 2, 3, 4, 5, 6].map(i => { const x = addDays(d, i + 1 - tag), n = merkerZahl(x); return `<button class="${x === d ? 'on' : ''}" data-a="setday" data-d="${x}">${TAGE[i + 1]}<br>${x.slice(8)}.${x.slice(5, 7)}.${n ? `<span class="mk">❗${n}</span>` : ''}</button>`; }).join('')}</div>
     <div class="row" style="margin-top:8px"><span class="badge b-ok">✓ ${cnt('da')} behandelt</span><span class="badge b-warn">${cnt('abgesagt')} Absage</span><span class="badge b-bad">${cnt('ausfall')} Ausfall</span>
     <span class="grow"></span><button class="btn sm ${S.sort ? 'pri' : ''}" data-a="sortmode">↕ Reihenfolge</button></div></div>`;
+  const shown = new Set(blocks.flatMap(b => blockPatients(b).map(p => p.id))), weitere = merkerAm(d).filter(m => !shown.has(m.patientId));
+  if (weitere.length) h += `<div class="card"><h3>📌 Hinweise${blocks.length ? ' (nicht auf der Tour)' : ''}</h3>${weitere.map(m => merkerHTML(m, true)).join('')}</div>`;
   if (!blocks.length) h += `<div class="card mut">Für ${WTAG[parseISO(d).getDay()]} ist kein Tourplan angelegt (Mehr › Tourplan).</div>`;
   for (const b of blocks) {
     const e = byId('einrichtungen', b.einrichtungId), ps = blockPatients(b);
@@ -903,7 +937,7 @@ function heuteHTML() {
   return h;
 }
 function rowHTML(p, b, d, v, ub, zeit) {
-  if (ub) return `<div class="pt paused"><div class="row"><span class="zeit">${ub.typ === 'kh' ? '🏥 KH' : '⏸️ Pause'} seit ${de(ub.von)}</span><a class="grow" data-a="openp" data-id="${p.id}">${pLabel(p)}</a><button class="btn sm" data-a="ubend" data-id="${ub.id}">Zurück ✓</button></div></div>`;
+  if (ub) return `<div class="pt paused"><div class="row"><span class="zeit">${ub.typ === 'kh' ? '🏥 KH' : '⏸️ Pause'} seit ${de(ub.von)}</span><a class="grow" data-a="openp" data-id="${p.id}">${pLabel(p)}</a><button class="btn sm" data-a="ubend" data-id="${ub.id}">Zurück ✓</button></div>${merkerAm(d, p.id).map(m => merkerHTML(m)).join('')}</div>`;
   const r = v?.rezeptId ? byId('rezepte', v.rezeptId) : pickRezept(p, d);
   const ri = r ? rezeptInfo(r, d) : null, st = v?.status;
   const badges = r ? `<span class="badge${ri.rest <= 3 ? ' b-warn' : ''}">${esc(r.heilmittel)} ${ri.used}/${r.einheiten}</span>` + ri.w.filter(w => !/voll|Noch/.test(w.txt)).map(wBadge).join('') : `<span class="badge b-bad">kein gültiges Rezept</span>`;
@@ -911,8 +945,8 @@ function rowHTML(p, b, d, v, ub, zeit) {
   const extra = (p.iso ? '<span class="badge b-bad">⚠ ISO / infektiös</span>' : '') + (am ? wBadge(am) : '') + (p.sturz === 'hoch' ? '<span class="badge b-bad">Sturz ↑</span>' : '') + (p.hilfsmittel ? `<span class="badge">${esc(p.hilfsmittel)}</span>` : '') + (p.kostentraeger && p.kostentraeger !== 'GKV' ? `<span class="badge b-blue">${esc(p.kostentraeger)}</span>` : '');
   const B = (s, cls, txt, title) => `<button class="${cls}${st === s ? ' on' : ''}" data-a="quit" data-id="${p.id}" data-s="${s}" title="${title}">${txt}</button>`;
   return `<div class="pt${st === 'da' ? ' done' : ''}"><div class="row"><span class="zeit">${zeit}</span><a class="grow" data-a="openp" data-id="${p.id}">${pLabel(p)}</a>
-    ${S.sort ? `<button class="btn sm" data-a="mv" data-b="${b.id}" data-id="${p.id}" data-n="-1">▲</button><button class="btn sm" data-a="mv" data-b="${b.id}" data-id="${p.id}" data-n="1">▼</button><button class="btn sm danger" data-a="rmblock" data-b="${b.id}" data-id="${p.id}" title="Aus diesem Block entfernen">✕</button>` : `<button class="btn sm" data-a="note" data-id="${p.id}" title="Notiz für heute">✎${v?.notiz ? ' •' : ''}</button>`}</div>
-    <div>${badges}${extra}${!r || (ri.folge && !hasNewer(p, r)) ? ` <button class="btn sm" data-a="folgerz" data-id="${p.id}" style="min-height:30px;padding:2px 8px">+ neues Rezept</button>` : ''}</div>${v?.notiz ? `<div class="mut">📝 ${esc(v.notiz)}</div>` : ''}
+    ${S.sort ? `<button class="btn sm" data-a="mv" data-b="${b.id}" data-id="${p.id}" data-n="-1">▲</button><button class="btn sm" data-a="mv" data-b="${b.id}" data-id="${p.id}" data-n="1">▼</button><button class="btn sm danger" data-a="rmblock" data-b="${b.id}" data-id="${p.id}" title="Aus diesem Block entfernen">✕</button>` : `<button class="btn sm" data-a="merknew" data-id="${p.id}" data-d="${d}" title="Hinweis für einen Tag (kommt nicht, mitbringen …)">📌</button><button class="btn sm" data-a="note" data-id="${p.id}" title="Notiz für heute">✎${v?.notiz ? ' •' : ''}</button>`}</div>
+    <div>${badges}${extra}${!r || (ri.folge && !hasNewer(p, r)) ? ` <button class="btn sm" data-a="folgerz" data-id="${p.id}" style="min-height:30px;padding:2px 8px">+ neues Rezept</button>` : ''}</div>${v?.notiz ? `<div class="mut">📝 ${esc(v.notiz)}</div>` : ''}${merkerAm(d, p.id).map(m => merkerHTML(m)).join('')}
     <div class="qbtns">${B('da', 'q-da', '✓ Da', 'Behandelt')}${B('abgesagt', 'q-ab', 'Absage', 'Patient hat abgesagt')}${B('ausfall', 'q-au', 'Ausfall', 'Ausfall wegen Pflege/Krankheit')}
     <button data-a="ub" data-id="${p.id}" data-t="kh" title="Krankenhaus – Unterbrechung beginnt">🏥</button><button data-a="ub" data-id="${p.id}" data-t="pause" title="Therapiepause beginnt">⏸️</button></div></div>`;
 }
@@ -956,6 +990,8 @@ function patientHTML(id) {
     ${p.vertrag ? `<div class="mut">📝 Vertrag vom ${de(p.vertrag.datum, 1)} · ${esc(vertragArtText(p.vertrag.art))}</div>` : ''}
     <div style="margin-top:6px"><span class="badge">${esc(p.kostentraeger || 'GKV')}</span>${p.status !== 'aktiv' ? `<span class="badge b-warn">${esc(p.status)}</span>` : ''}<span class="badge ${p.sturz === 'hoch' ? 'b-bad' : p.sturz === 'mittel' ? 'b-warn' : 'b-ok'}">Sturz: ${esc(p.sturz || '–')}</span>${p.hilfsmittel ? `<span class="badge">${esc(p.hilfsmittel)}</span>` : ''}</div>
     <table class="vl" style="margin-top:8px">${reAdr(p) ? `<tr><td class="mut">Rechnung an</td><td>${esc(reAdr(p))}</td></tr>` : ''}<tr><td class="mut">Arzt</td><td>${esc(a?.name || '–')}</td></tr><tr><td class="mut">Behandlungsplan</td><td>${esc(plan || '–')}</td></tr><tr><td class="mut">Tourplätze</td><td>${esc(bl || '–')} · ${p.minuten || 20} Min.</td></tr>${p.notiz ? `<tr><td class="mut">Notiz</td><td>${esc(p.notiz)}</td></tr>` : ''}</table></div>
+  ${(() => { const ms = live('merker').filter(m => m.patientId === id && !m.erledigt && (m.offen || (m.bis || m.datum) >= today())).sort((a, b) => a.datum < b.datum ? -1 : 1);
+    return `<div class="card"><div class="row"><h3 class="grow">📌 Hinweise</h3><button class="btn sm" data-a="merknew" data-id="${id}">+ Hinweis</button></div>${ms.map(m => merkerHTML(m).replace('<span class="grow"', `<span class="badge">${de(m.datum)}</span><span class="grow"`)).join('') || '<div class="mut">Nichts vorgemerkt.</div>'}</div>`; })()}
   <div class="card"><div class="row"><h3 class="grow">Rezepte &amp; Behandlungstage</h3><button class="btn sm" data-a="scan" data-id="${id}" title="Neues Rezept abfotografieren">📷</button>${rz.length ? `<button class="btn sm pri" data-a="folgerz" data-id="${id}">⚡ Folgerezept</button>` : ''}<button class="btn sm${rz.length ? '' : ' pri'}" data-a="newrz" data-id="${id}">+ Rezept</button></div>
     ${rezeptKarteHTML(id)}</div>
   <div class="card"><div class="row"><h3 class="grow">Berichte</h3><button class="btn sm" data-a="berimp" data-id="${id}" title="Alten Bericht als PDF oder Foto einlesen">📥 Alter Bericht</button><button class="btn sm pri" data-a="newber" data-id="${id}">+ Therapiebericht</button></div>
@@ -1586,7 +1622,8 @@ const SUB = {
     <div class="card"><h3>Modell</h3><div class="seg"><button class="${(st.kiModel || KI_MODEL) === 'claude-sonnet-5-5' ? 'on' : ''}" data-a="kimodel" data-k="claude-sonnet-5-5">Sonnet 5.5 · genauer</button><button class="${st.kiModel === 'claude-haiku-5-5' ? 'on' : ''}" data-a="kimodel" data-k="claude-haiku-5-5">Haiku 5.5 · günstiger</button></div>
       <p class="mut">Für Handschrift empfehle ich Sonnet. Kosten mit Sonnet: grob 1–3 Cent pro Foto.</p>
       <p class="mut">Bisher: <b>${st.kiN || 0}</b> Scans · geschätzt <b>${eur((st.kiUsd || 0) * 0.95)} €</b> (Schätzung aus den gemeldeten Tokens, maßgeblich ist die Abrechnung bei Anthropic).</p></div>
-    <div class="card mut"><b>Datenschutz:</b> Das Foto wird direkt von deinem Gerät an die Claude-API von Anthropic geschickt, ausgewertet und nicht in der App gespeichert – nur die erkannten Daten. Laut Anthropic werden API-Inhalte standardmäßig nicht gespeichert und nicht fürs Training verwendet. Bitte vorab prüfen, ob für dich ein Auftragsverarbeitungsvertrag (DPA) mit Anthropic gilt, da Gesundheitsdaten übertragen werden.</div>`;
+    <div class="card"><h3>Datenschutz</h3><label class="cb"><input type="checkbox" data-ch="kischw"${schwaerzenAn() ? ' checked' : ''}> Vor dem Senden schwärzen (empfohlen): Beim Rezept liegt automatisch ein Balken über dem Patientenfeld, bei Bericht-Fotos setzt du ihn selbst. Den Namen trägst du dann im Prüffenster ein.</label>
+      <p class="mut">Das Foto geht direkt von deinem Gerät an die Claude-API von Anthropic und wird in der App nicht gespeichert – nur die erkannten Daten. Für die API gilt der Auftragsverarbeitungsvertrag (DPA) von Anthropic als Teil der Nutzungsbedingungen; API-Inhalte werden nicht fürs Training verwendet. Gesundheitsdaten unterliegen trotzdem Art. 9 DSGVO und der Schweigepflicht (§ 203 StGB) – deshalb Namen schwärzen. Bei GKV-Patienten der Praxis im Zweifel mit der Praxis bzw. dem Datenschutzbeauftragten abstimmen.</p></div>`;
   },
   preise: () => {
     const st = DB.settings, d27 = st.steigAb;
@@ -1690,6 +1727,10 @@ const A = {
   lockmode: d => { S.lock = d.k || null; render(); },
   codeok: () => { if (!$('#recok')?.checked) return toast('Bitte bestätigen, dass du den Schlüssel aufbewahrt hast.'); S.lock = null; S.recCode = null; render(false); if (!DB.settings.name) { S.tab = 'mehr'; openView({ type: 'sub', k: 'sync' }); toast('Tipp: Hast du eine Startdaten-Datei? Hier unter „Startdaten einlesen“. Sonst: Mehr › Praxis & Absender.', 7000); } },
   printrec: () => printCanvases([renderRecovery(S.recCode)]),
+  setday: d => { S.date = d.d; render(); },
+  merknew: d => editMerker(null, d.id, d.d),
+  merkedit: d => editMerker(byId('merker', d.id)),
+  merkok: d => { const m = byId('merker', d.id); if (m) { put('merker', { ...m, erledigt: true }); toast('✓ Hinweis erledigt'); render(); } },
   day: d => { const n = Number(d.n); S.date = n === 0 ? today() : addDays(S.date || today(), n); render(); },
   sortmode: () => { S.sort = !S.sort; render(); },
   quit: d => {
@@ -1741,7 +1782,7 @@ const A = {
   jpgber: () => { saveDraft(); const p = byId('patienten', S.draft.patientId); saveJpegs([renderBericht(berichtData(S.draft), 200)], [`Bericht_${p.kuerzel}_${stamp()}.jpg`]); },
   delber: () => { if (!confirm('Bericht löschen?')) return; del('berichte', S.draft.id); S.draft = null; S.view = S.view?.prev || null; render(false); },
   folgerz: d => folgeRezept(d.id),
-  scan: async d => { if (!kiReady()) return; const files = await pickImages(); const x = await scanFlow(files); if (x) openScanReview(x, d.id); },
+  scan: async d => { if (!kiReady()) return; const files = await pickImages(); const x = await scanFlow(files, true); if (x) openScanReview(x, d.id); },
   histscan: async d => { if (!kiReady()) return; const files = await pickImages(); if (!files.length) return;
     const done = busy('KI liest die Karteikarte … (ca. 20–60 Sek.)');
     try { const imgs = []; for (const f of files) imgs.push(await prepImage(f)); const x = await kiCall({ system: kartePrompt(), schema: KARTE_SCHEMA, content: [...imgs.map(imgBlock), { type: 'text', text: 'Bitte alle Behandlungsdaten der Karte auslesen.' }] }); done(); openKarteReview(x, d.id); }
@@ -1959,6 +2000,7 @@ const CH = {
   },
   ovset: el => { const k = el.dataset.k; S.ov[k] = el.type === 'checkbox' ? el.checked : k === 'months' ? Number(el.value) : el.value; render(); },
   faxarzt: el => { S.fax = faxInit(el.value); render(); },
+  kischw: el => { setSettings({ kiSchwaerzen: el.checked }); toast(el.checked ? '⬛ Schwärzen an' : 'Schwärzen aus – Fotos gehen vollständig an die KI'); },
   faxset: el => { S.fax[el.dataset.k] = el.type === 'checkbox' ? el.checked : el.value; },
   faxp: el => { S.fax.sel[el.dataset.id][el.dataset.k] = el.checked; render(); },
   imp: async el => { const f = el.files[0]; el.value = ''; if (!f) return; try { await importSync(f); } catch (e) { toast('Einlesen fehlgeschlagen: ' + (e.message || e), 7000); } },
@@ -2048,6 +2090,7 @@ function kiPrompt() {
 Regeln:
 - Übernimm nur, was wirklich auf dem Bild steht. Nichts erfinden. Unleserliches oder Fehlendes: leerer String, 0 bzw. "unklar".
 - Alle Datumsangaben als JJJJ-MM-TT. Zweistellige Jahre: Verordnungs- und Behandlungsdaten 20JJ; Geburtsjahre 19JJ, wenn 20JJ in der Zukunft läge.
+- Teile des Bildes können schwarz geschwärzt sein (Datenschutz). Geschwärztes nicht raten: die betroffenen Felder leer lassen und KEINEN Hinweis dazu ausgeben.
 - patient: Felder aus dem Patientenfeld (Name, Vorname, geb. am, Anschrift, Kostenträger). geschlecht aus dem Vornamen ableiten. zuzahlungsfrei: Feld „Zuzahlungsfrei" bzw. „Gebührenfrei" angekreuzt = ja.
 - arzt_name: Name aus Arztstempel/Unterschriftsfeld (z. B. „Dr. med. Bernd Mestwerdt"); arzt_kurz: Titel + Nachname (z. B. „Dr. Mestwerdt").
 - heilmittel: jede Heilmittelzeile mit Bezeichnung und Behandlungseinheiten. einheiten_gesamt: Einheiten des vorrangigen Heilmittels.
@@ -2110,19 +2153,62 @@ async function pickImages() {
   }
   return files;
 }
-async function prepImage(file) {
+async function fileToCanvas(file) {
   let bmp; try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch { bmp = await createImageBitmap(file); }
   const sc = Math.min(1, 2000 / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas');
-  c.width = Math.round(bmp.width * sc); c.height = Math.round(bmp.height * sc); c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
-  const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85)); return b64(await blob.arrayBuffer());
+  c.width = Math.round(bmp.width * sc); c.height = Math.round(bmp.height * sc); c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); return c;
+}
+async function canvasB64(c) { const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85)); return b64(await blob.arrayBuffer()); }
+async function prepImage(file) { return canvasB64(await fileToCanvas(file)); }
+/* Schwärzen: läuft nur auf dem Gerät, verschickt wird erst das geschwärzte Bild */
+const schwaerzenAn = () => DB.settings.kiSchwaerzen !== false;
+function redactOne(src, boxes, titel) {
+  return new Promise(res => {
+    const W = src.width, H = src.height, d = document.createElement('div'); d.className = 'redact';
+    d.innerHTML = `<div class="rtop">⬛ ${titel}<br><span style="opacity:.75">Balken verschieben = reinziehen · Größe = oranges Eck unten rechts ziehen. Erst das geschwärzte Bild geht an die KI.</span></div><div class="rwrap"><canvas></canvas></div>
+      <div class="rbtns"><button class="btn" data-r="add">+ Balken</button><button class="btn" data-r="del">− Balken</button><button class="btn" data-r="x">Abbrechen</button><button class="btn pri" data-r="go" style="flex:2">🔍 Erkennen</button></div>`;
+    const cv = d.querySelector('canvas'); cv.width = W; cv.height = H; const x = cv.getContext('2d');
+    const k = () => W / (cv.getBoundingClientRect().width || W), hs = () => 30 * k();
+    const draw = () => { x.drawImage(src, 0, 0); for (const b of boxes) { x.fillStyle = 'rgba(0,0,0,.8)'; x.fillRect(b.x, b.y, b.w, b.h); x.strokeStyle = '#f59e0b'; x.lineWidth = 3 * k(); x.strokeRect(b.x, b.y, b.w, b.h); const h = hs(); x.fillStyle = '#f59e0b'; x.fillRect(b.x + b.w - h, b.y + b.h - h, h, h); } };
+    let drag = null;
+    const pos = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height]; };
+    cv.addEventListener('pointerdown', e => {
+      const [px, py] = pos(e), h = hs() * 1.8;
+      for (let i = boxes.length - 1; i >= 0; i--) { const b = boxes[i];
+        if (px >= b.x + b.w - h && px <= b.x + b.w + h / 2 && py >= b.y + b.h - h && py <= b.y + b.h + h / 2) { drag = { b, m: 'r', px, py, o: { ...b } }; break; }
+        if (px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h) { drag = { b, m: 'm', px, py, o: { ...b } }; break; } }
+      if (drag) { cv.setPointerCapture?.(e.pointerId); e.preventDefault(); }
+    });
+    cv.addEventListener('pointermove', e => { if (!drag) return; const [px, py] = pos(e), dx = px - drag.px, dy = py - drag.py, b = drag.b, o = drag.o;
+      if (drag.m === 'm') { b.x = o.x + dx; b.y = o.y + dy; } else { b.w = Math.max(40, o.w + dx); b.h = Math.max(30, o.h + dy); } draw(); });
+    const up = () => { drag = null; }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+    d.addEventListener('click', e => { const r = e.target.closest('[data-r]')?.dataset.r; if (!r) return; e.stopPropagation();
+      if (r === 'add') { boxes.push({ x: W * .25, y: H * .3, w: W * .45, h: H * .1 }); draw(); return; }
+      if (r === 'del') { boxes.pop(); draw(); return; }
+      d.remove(); if (r === 'x') return res(null);
+      const c = document.createElement('canvas'); c.width = W; c.height = H; const y = c.getContext('2d'); y.drawImage(src, 0, 0); y.fillStyle = '#000'; for (const b of boxes) y.fillRect(b.x, b.y, b.w, b.h); res(c); });
+    document.body.appendChild(d); requestAnimationFrame(draw);
+  });
+}
+async function redactFlow(files, defBox, titel) {
+  const out = [];
+  for (let i = 0; i < files.length; i++) {
+    const c = await fileToCanvas(files[i]), W = c.width, H = c.height;
+    const boxes = defBox && i === 0 ? [{ x: W * .03, y: H * .04, w: W * .55, h: H * .24 }] : [];
+    const r = await redactOne(c, boxes, `${titel}${files.length > 1 ? ` · Foto ${i + 1}/${files.length}` : ''}`);
+    if (!r) return null; out.push(await canvasB64(r));
+  }
+  return out;
 }
 function busy(msg) { const d = document.createElement('div'); d.className = 'busy'; d.innerHTML = `<div>🤖<br>${esc(msg)}</div>`; document.body.appendChild(d); return () => d.remove(); }
-async function scanFlow(files) {
+async function scanFlow(files, redact) {
   if (!DB.settings.kiKey) { toast('Erst den API-Schlüssel eintragen'); S.tab = 'mehr'; openView({ type: 'sub', k: 'ki' }); return null; }
   if (!files?.length) return null;
   if (files.length > 4) { toast('Bitte höchstens 4 Fotos auf einmal'); return null; }
+  let pre = null;
+  if (redact && schwaerzenAn()) { pre = await redactFlow(files, true, 'Patientenfeld schwärzen: Name, Geburtsdatum, Adresse, Versichertennummer. Das Ausstellungsdatum (unten rechts im Feld) frei lassen.'); if (!pre) return null; }
   const done = busy(`KI liest ${files.length > 1 ? files.length + ' Fotos' : 'das Foto'} … (ca. 10–30 Sek.)`);
-  try { const imgs = []; for (const f of files) imgs.push(await prepImage(f)); return await kiExtract(imgs); }
+  try { const imgs = pre || []; if (!pre) for (const f of files) imgs.push(await prepImage(f)); return await kiExtract(imgs); }
   catch (e) { toast('🤖 ' + (e.message || e), 7000); return null; }
   finally { done(); }
 }
@@ -2291,7 +2377,8 @@ Regeln:
 - felder: Text jedes Abschnitts WÖRTLICH übernehmen (Absätze mit \\n). Nichts umformulieren, nichts ergänzen. Fehlt ein Abschnitt oder steht nur ein Strich: "-".
 - fortsetzung: ohne die vorgedruckte Einleitung „Fortsetzung der Therapie vorgeschlagen:"; nur den Text dahinter.
 - datum = Datum des Berichts, von = „Behandlung vom", bis = „bis voraussichtlich" (leer, wenn „fortführend"). fortfuehrend = ja, wenn statt eines Enddatums „fortführend" o. ä. steht. Datumsformat JJJJ-MM-TT.
-- patient_name: „Nachname, Vorname" des Patienten. arzt_name: Empfänger bzw. verordnender Arzt.`;
+- Geschwärzte Stellen nicht raten, sondern leer lassen.
+- patient_name: „Nachname, Vorname" des Patienten (leer, wenn geschwärzt). arzt_name: Empfänger bzw. verordnender Arzt.`;
 }
 async function fileBlocks(files) {
   const out = [];
@@ -2304,11 +2391,19 @@ async function fileBlocks(files) {
 async function berImport(pid) {
   if (!kiReady()) return;
   const p = byId('patienten', pid), files = await fileInput(false, 'application/pdf,image/*'); if (!files.length) return;
+  let blocks = null;
+  if (schwaerzenAn()) {
+    const pdf = files.filter(f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name)), img = files.filter(f => !pdf.includes(f));
+    if (pdf.length && !confirm('PDFs kann die App nicht schwärzen – Name und Geburtsdatum würden mitgeschickt.\n\nTipp: Bericht abfotografieren oder Screenshot machen, dann kannst du den Namen schwärzen.\n\nPDF trotzdem ungeschwärzt senden?')) return;
+    const red = img.length ? await redactFlow(img, false, 'Bitte mit „+ Balken“ Name, Geburtsdatum und Adresse des Patienten schwärzen.') : [];
+    if (red === null) return;
+    blocks = [...await fileBlocks(pdf), ...red.map(imgBlock)];
+  }
   const done = busy('KI liest den Bericht … (ca. 15–40 Sek.)'); let x;
-  try { x = await kiCall({ system: berPrompt(), schema: BER_SCHEMA, content: [...await fileBlocks(files), { type: 'text', text: 'Bitte den Therapiebericht auslesen.' }] }); }
+  try { x = await kiCall({ system: berPrompt(), schema: BER_SCHEMA, content: [...(blocks || await fileBlocks(files)), { type: 'text', text: 'Bitte den Therapiebericht auslesen.' }] }); }
   catch (e) { toast('🤖 ' + (e.message || e), 7000); return; } finally { done(); }
   const nn = String(x.patient_name || '').toLowerCase();
-  if (nn && p.name && !nn.includes(String(p.name).toLowerCase()) && !confirm(`Der Bericht scheint zu „${x.patient_name}“ zu gehören, nicht zu ${p.name}. Trotzdem bei ${p.kuerzel} einfügen?`)) return;
+  if (nn && !/^[\s,]*$/.test(nn) && p.name && !nn.includes(String(p.name).toLowerCase()) && !confirm(`Der Bericht scheint zu „${x.patient_name}“ zu gehören, nicht zu ${p.name}. Trotzdem bei ${p.kuerzel} einfügen?`)) return;
   const dat = isoOk(x.datum) || today(), felder = {};
   for (const [k] of FELDER) felder[k] = String(x.felder?.[k] || '-').replace(/^\s*Fortsetzung der Therapie vorgeschlagen:\s*/i, '');
   S.draft = { patientId: pid, rezeptId: '', arztId: matchArzt({ arzt_name: x.arzt_name })?.id || p.arztId || '', datum: dat, von: isoOk(x.von) || dat,
