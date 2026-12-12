@@ -73,6 +73,12 @@ label.cb input{width:20px;height:20px}
 .sheet{background:var(--bg);width:100%;max-width:640px;max-height:92vh;overflow:auto;border-radius:16px 16px 0 0;padding:14px}
 @media(min-width:700px){.modal{align-items:center}.sheet{border-radius:16px}}
 .actions{position:sticky;bottom:72px;background:var(--bg);padding:8px 0;display:flex;gap:8px;flex-wrap:wrap;z-index:3}
+#fdik,#diktat{display:block;width:100%;box-sizing:border-box;font:inherit;font-size:16px;line-height:1.4;padding:10px;border:1px solid var(--line);border-radius:10px;background:#fff}
+svg.body{width:100%;max-width:480px;display:block;margin:0 auto;touch-action:manipulation}
+.bz{fill:#dfe5ec;stroke:#fff;stroke-width:.8;cursor:pointer}.bz.on{fill:#ef4444}.bz:hover{fill:#c7d0da}.bz.on:hover{fill:#dc2626}
+.bl{font-size:7px;fill:#6b7280}
+.kpick{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:6px 0;cursor:pointer}
+.kpick.on{background:var(--pri2);border-color:var(--pri)}.kpick input{margin-top:4px;width:18px;height:18px;flex:none}
 .buddy{background:linear-gradient(135deg,#e6f4f2,#fef9e7);border-color:transparent}
 .buddy.zu{padding:10px 14px}
 .bplan{margin:8px 0 4px;font-size:15px}
@@ -90,6 +96,7 @@ label.cb input{width:20px;height:20px}
 .sstack{width:100%;display:flex;flex-direction:column-reverse;border-radius:6px 6px 0 0;overflow:hidden}
 .sstack i{display:block;width:100%}
 .sv{font-size:11px;color:var(--mut)}.sl{font-size:11px;margin-top:3px}
+.gbars .sbar{max-width:46px}
 .slegend{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px;font-size:12px;color:var(--mut)}
 .slegend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:middle}
 table.vl{width:100%;border-collapse:collapse;font-size:14px}
@@ -151,7 +158,7 @@ table.vl td{border-bottom:1px solid var(--line);padding:6px 4px;vertical-align:t
    Aufbau: Hilfsfunktionen → Verschlüsselung/Speicher → Datenmodell →
            Fachlogik (Rezepte, Tour) → Druck/Fax → Ansichten → Aktionen
    ========================================================================= */
-const APP_VERSION = '0.35.0';
+const APP_VERSION = '0.37.0';
 const SCHEMA = 2;
 
 /* ---------- Hilfsfunktionen ---------- */
@@ -231,7 +238,7 @@ function save() { setDirty(true); clearTimeout(saveT); saveT = setTimeout(async 
 async function flush() { if (saveT) { clearTimeout(saveT); saveT = null; await persist(); setDirty(false); } }
 
 /* ---------- Datenmodell ---------- */
-const COLS = ['einrichtungen', 'bloecke', 'aerzte', 'patienten', 'rezepte', 'besuche', 'unterbrechungen', 'berichte', 'bausteine', 'massnahmen', 'leistungen', 'rechnungen', 'merker', 'statistik'];
+const COLS = ['einrichtungen', 'bloecke', 'aerzte', 'patienten', 'rezepte', 'besuche', 'unterbrechungen', 'berichte', 'bausteine', 'massnahmen', 'leistungen', 'rechnungen', 'merker', 'statistik', 'faelle', 'messungen', 'ausgaben', 'gcheck'];
 // Google-Client-ID ist kein Geheimnis (nur für https://borisgraus.github.io freigeschaltet)
 const SET_DEF = { gClientId: '434721981189-jidm5n1t972ci2usbcgks0c4k2ed7krd.apps.googleusercontent.com', auszahlungMonate: 2, provision: 65, opticaProz: 3, hpTitel: 'Sektoraler Heilpraktiker für Physiotherapie', steigAb: '2027-01-01', steigProz: 2.83, zzAb: '2027-01-01', zzFixAlt: 10, zzFixNeu: 15, reNext: 5327, zahlungsziel: 2,
   briefkopf: '', strasse: '', plzort: '',
@@ -514,7 +521,7 @@ const PCODE = { K: 'Krankheit (Patient/Therapeut, auch KH/Reha)', F: 'Ferien/Url
 function pausenOf(r) { // Unterbrechungen > 14 Tage zwischen zwei Behandlungen desselben Rezepts
   const da = rezDa(r), out = [];
   for (let i = 1; i < da.length; i++) { const von = da[i - 1].datum, bis = da[i].datum, g = diffDays(von, bis);
-    if (g > 14) { const ub = ubIn(r.patientId, von, bis), c = r.pausen?.[von] || (ub?.typ === 'kh' ? 'K' : ''); out.push({ von, bis, g, code: c, auto: !r.pausen?.[von] && !!c }); } }
+    if (g > 14) { const ub = ubIn(r.patientId, von, bis), c = r.pausen?.[von] || (ub?.typ === 'kh' ? 'K' : '') || abwCode(von, bis); out.push({ von, bis, g, code: c, auto: !r.pausen?.[von] && !!c }); } }
   return out;
 }
 function askPause(r, von, bis, vorschlag) {
@@ -701,7 +708,7 @@ function rezeptInfo(r, d = today()) {
   if (gkv && first && first > beginnBis) w.push({ lvl: 'bad', txt: `Beginn zu spät: 1. Behandlung ${de(first)}, Frist war ${de(beginnBis)}${r.dringlich ? ' (dringlich, 14 T.)' : ' (28 T.)'}` });
   if (gkv && !r.blanko) for (const pz of pausenOf(r)) if (!pz.code) w.push({ lvl: 'bad', txt: `Pause ${de(pz.von)}–${de(pz.bis)} (${pz.g} T.) – Vermerk K/F/T fehlt` });
   if (gkv && last && !r.blanko && last <= d) {
-    const gap = diffDays(last, d), ub = hatUb(r.patientId, last, d) || !!r.pausen?.[last];
+    const gap = diffDays(last, d), ub = hatUb(r.patientId, last, d) || !!r.pausen?.[last] || !!abwCode(last, d);
     if (gap > 14) w.push({ lvl: ub ? 'blue' : 'bad', txt: `${gap} Tage ohne Behandlung${ub ? ' (Unterbrechung dokumentiert)' : ''}` });
     else if (gap >= 10) w.push({ lvl: 'warn', txt: `Nächste Behandlung bis ${de(addDays(last, 14))}` });
   }
@@ -740,7 +747,7 @@ function rezeptFehler(r, d) {
   if (!ri.first && d > ri.beginnBis) return `Die Beginnfrist dieser Verordnung (${r.dringlich ? '14 Tage – dringlicher Behandlungsbedarf' : '28 Tage'}) ist am ${de(ri.beginnBis)} abgelaufen.`;
   if (r.blanko && d > ri.blankoBis) return `Der 16-Wochen-Zeitraum der Blankoverordnung endete am ${de(ri.blankoBis)}.`;
   if (!r.blanko && ri.gueltigBis && d > ri.gueltigBis) return `Die Verordnung ist nur bis ${de(ri.gueltigBis)} gültig (${(Number(r.einheiten) || 0) <= 6 ? '3' : '6'} Monate ab 1. Behandlung).`;
-  if (!r.blanko && ri.last && ri.last < d && diffDays(ri.last, d) > 14 && !hatUb(r.patientId, ri.last, d) && !r.pausen?.[ri.last]) return `Seit der letzten Behandlung (${de(ri.last)}) sind mehr als 14 Tage vergangen – ohne dokumentierte Unterbrechung.`;
+  if (!r.blanko && ri.last && ri.last < d && diffDays(ri.last, d) > 14 && !hatUb(r.patientId, ri.last, d) && !r.pausen?.[ri.last] && !abwCode(ri.last, d)) return `Seit der letzten Behandlung (${de(ri.last)}) sind mehr als 14 Tage vergangen – ohne dokumentierte Unterbrechung.`;
   return null;
 }
 function pickRezept(p, d) {
@@ -889,7 +896,7 @@ function planSatz(plan) {
 }
 function autoChips(feld, p, r) {
   const out = [];
-  if (feld === 'stand') { const s = planSatz(p.plan); if (s) out.push(s); }
+  if (feld === 'stand') { const s = planSatz(p.plan); if (s) out.push(s); out.push(...messChips(p, r)); }
   if (feld === 'besonderheiten' && r) {
     for (const u of live('unterbrechungen').filter(u => u.patientId === p.id && (u.bis || '9999') >= r.datum).sort((a, b) => a.von < b.von ? -1 : 1)) {
       const zr = u.bis ? `vom ${de(u.von)} bis ${de(u.bis)}` : `seit dem ${de(u.von)}`;
@@ -1156,6 +1163,7 @@ function viewHTML() {
     if (v.type === 'monat') return monatHTML();
     if (v.type === 'statistik') return statistikHTML();
     if (v.type === 'docs') return docsHTML();
+    if (v.type === 'fall') return fallHTML();
     if (v.type === 'sub') return (SUB[v.k] || (() => ''))();
   }
   return { heute: heuteHTML, patienten: patientenHTML, uebersicht: uebersichtHTML, berichte: berichteHTML, mehr: mehrHTML }[S.tab]();
@@ -1201,7 +1209,7 @@ async function lock() {
 /* ---------- Ansicht: Heute ---------- */
 function heuteHTML() {
   const d = S.date || today(), tag = wd(d);
-  const blocks = live('bloecke').filter(b => b.tag === tag).sort((a, b) => t2m(a.start) - t2m(b.start));
+  const abwH = abwAm(d), blocks = abwH ? [] : live('bloecke').filter(b => b.tag === tag).sort((a, b) => t2m(a.start) - t2m(b.start));
   const vis = live('besuche').filter(v => v.datum === d);
   const cnt = s => vis.filter(v => v.status === s).length;
   let h = `<div class="card"><div class="row"><button class="btn sm" data-a="day" data-n="-1">◀</button>
@@ -1213,10 +1221,11 @@ function heuteHTML() {
     ${S.sort ? `<div class="hint" style="margin-top:8px">▲▼ verschieben · <b>#</b> = direkt an Position springen · − / + = Dauer in 5-Min.-Schritten (gilt an allen Tagen).<br>Die Reihenfolge gilt für jeden ${WTAG[parseISO(d).getDay()]} automatisch weiter.<label class="cb" style="margin-top:6px"><input type="checkbox" data-a="sortsync"${DB.settings.sortSync === false ? '' : ' checked'}> Reihenfolge auch für die anderen Tourtage derselben Einrichtung übernehmen (z. B. Mo ↔ Do)</label>
     <div style="margin-top:6px">▲ beim Ersten / ▼ beim Letzten eines Blocks springt in den vorigen/nächsten Block <b>derselben Einrichtung</b> – Blöcke dazwischen (betreutes Wohnen, Hausbesuche) werden übersprungen.</div>
     ${(() => { const myE = new Set(blocks.map(b => b.einrichtungId)), andere = [...new Set(live('bloecke').filter(b => b.tag !== tag && myE.has(b.einrichtungId)).map(b => b.tag))].sort(); return andere.length ? `<div class="row" style="margin-top:8px;flex-wrap:wrap">${andere.map(t => `<button class="btn sm" data-a="tagkopie" data-t="${t}" data-n="${tag}">📋 ${TAGE[tag]} wie ${TAGE[t]} übernehmen</button>`).join('')}</div>` : ''; })()}</div>` : ''}</div>`;
+  if (abwH) h += `<div class="card" style="background:var(--bluebg);border-color:transparent"><b>${ABW_ART[abwH.art]?.[0] || '🗓️'} ${ABW_ART[abwH.art]?.[1] || 'Abwesend'} bis ${de(abwH.bis, 1)}</b><br><span class="mut">Keine Tour. ${abwH.art === 'krank' ? 'Gute Besserung! 💚' : 'Genieß die Zeit! ☀️'}</span></div>`;
   h += buddyHTML(d, blocks) + belastungHeute(d, blocks);
   const shown = new Set(blocks.flatMap(b => blockPatients(b).map(p => p.id))), weitere = merkerAm(d).filter(m => !shown.has(m.patientId));
   if (weitere.length) h += `<div class="card"><h3>📌 Hinweise${blocks.length ? ' (nicht auf der Tour)' : ''}</h3>${weitere.map(m => merkerHTML(m, true)).join('')}</div>`;
-  if (!blocks.length) h += `<div class="card mut">Für ${WTAG[parseISO(d).getDay()]} ist kein Tourplan angelegt (Mehr › Tourplan).</div>`;
+  if (!blocks.length && !abwH) h += `<div class="card mut">Für ${WTAG[parseISO(d).getDay()]} ist kein Tourplan angelegt (Mehr › Tourplan).</div>`;
   for (const b of blocks) {
     const e = byId('einrichtungen', b.einrichtungId), ps = blockPatients(b);
     let t = t2m(b.start), rows = '';
@@ -1302,6 +1311,7 @@ function patientHTML(id) {
     return `<div class="card"><div class="row"><h3 class="grow">📌 Hinweise</h3><button class="btn sm" data-a="merknew" data-id="${id}">+ Hinweis</button></div>${ms.map(m => merkerHTML(m).replace('<span class="grow"', `<span class="badge">${de(m.datum)}</span><span class="grow"`)).join('') || '<div class="mut">Nichts vorgemerkt.</div>'}</div>`; })()}
   <div class="card"><div class="row"><h3 class="grow">Rezepte &amp; Behandlungstage</h3><button class="btn sm" data-a="scan" data-id="${id}" title="Neues Rezept abfotografieren">📷</button>${rz.length ? `<button class="btn sm pri" data-a="folgerz" data-id="${id}">⚡ Folgerezept</button>` : ''}<button class="btn sm${rz.length ? '' : ' pri'}" data-a="newrz" data-id="${id}">+ Rezept</button></div>
     ${rezeptKarteHTML(id)}</div>
+  ${feat('befund') ? fallCardPatient(id) : ''}${messCard(id)}
   <div class="card"><div class="row"><h3 class="grow">Berichte</h3><button class="btn sm" data-a="berimp" data-id="${id}" title="Alten Bericht als PDF oder Foto einlesen">📥 Alter Bericht</button><button class="btn sm pri" data-a="newber" data-id="${id}">+ Therapiebericht</button></div>
     ${berichte.map(b => `<div class="li" data-a="openber" data-id="${b.id}" style="cursor:pointer"><div class="grow">Therapiebericht vom ${de(b.datum, 1)}${b.importiert ? ' <span class="badge">📥 importiert</span>' : ''}</div><span class="mut">›</span></div>`).join('') || '<div class="mut">Noch kein Bericht.</div>'}</div>
   <div class="card"><div class="row"><h3 class="grow">Verlauf</h3><button class="btn sm" data-a="addvisit" data-id="${id}">+ Nachtragen</button><button class="btn sm" data-a="printverlauf" data-id="${id}">🖨 Drucken</button></div>
@@ -1785,13 +1795,15 @@ function berichteHTML() {
   const fertig = live('rezepte').filter(r => !r.rechnungId && (rezeptInfo(r).rest <= 0 || r.abbruch) && rezDa(r).length && (byId('patienten', r.patientId)?.kostentraeger || 'GKV') !== 'GKV');
   const reCard = `<div class="card"><h3>💶 Rechnungen · offen ${offen.length} = ${eur(offen.reduce((s, r) => s + (r.summe || 0), 0))} €</h3>
     ${fertig.map(r => { const p = byId('patienten', r.patientId); return `<div class="li"><div class="grow">${pLabel(p)}<br><span class="mut">${esc(rzKurz(r))} · ${r.abbruch ? `abgebrochen (${rezDa(r).length} BE)` : 'vollständig'} – noch keine Rechnung</span></div><button class="btn sm pri" data-a="newre" data-id="${r.id}">💶 Rechnung</button></div>`; }).join('')}
-    ${res.slice(0, 20).map(rc => { const p = byId('patienten', rc.patientId); return `<div class="li" data-a="openre" data-id="${rc.id}" style="cursor:pointer"><div class="grow"><b>${esc(rc.nr)}</b> · ${p ? pLabel(p) : '?'}<br><span class="mut">${de(rc.datum, 1)} · ${eur(rc.summe)} €</span></div>${rc.status === 'bezahlt' ? '<span class="badge b-ok">bezahlt</span>' : '<span class="badge b-warn">offen</span>'}</div>`; }).join('') || (fertig.length ? '' : '<div class="mut">Noch keine Rechnungen. Erstellen: Patient › Rezeptkarte › 💶 Rechnung.</div>')}</div>`;
+    ${res.slice(0, 20).map(rc => { const p = byId('patienten', rc.patientId); return `<div class="li" data-a="openre" data-id="${rc.id}" style="cursor:pointer"><div class="grow"><b>${esc(rc.nr)}</b> · ${p ? pLabel(p) : '?'}<br><span class="mut">${de(rc.datum, 1)} · ${eur(rc.summe)} €</span></div>${rc.status === 'bezahlt' ? '<span class="badge b-ok">bezahlt</span>' : '<span class="badge b-warn">offen</span>'}${feat('mahnung') && reUeberfaellig(rc) ? `<button class="btn sm" data-a="remind" data-id="${rc.id}" title="Zahlungserinnerung">🔔${rc.erinnert ? ' ' + de(rc.erinnert).slice(0, 5) : ''}</button>` : ''}</div>`; }).join('') || (fertig.length ? '' : '<div class="mut">Noch keine Rechnungen. Erstellen: Patient › Rezeptkarte › 💶 Rechnung.</div>')}</div>`;
   const ym = today().slice(0, 7), mm = monatsAbschluss(ym), offAb = abgabeOffen().length;
   const monCard = `<div class="card" data-a="openmon" style="cursor:pointer"><div class="row"><div class="grow"><h3 style="margin:0 0 4px">📊 GKV-Monatsabschluss ${ymLabel(ym)}</h3>
     <span class="mut">${mm.rows.length} Rezepte abgegeben · Umsatz ${eur(mm.G)} € · dein Anteil <b style="color:var(--pri)">${eur(mm.anteil)} €</b> (Auszahlung ca. Ende ${ymLabel(ymAdd(ym, Number(DB.settings.auszahlungMonate) || 2))})${offAb ? ` · <b>${offAb} fertig, noch nicht abgegeben</b>` : ''}</span></div><span class="mut">›</span></div></div>`;
   const statCard = `<div class="card" data-a="openstat" style="cursor:pointer"><div class="row"><div class="grow"><h3 style="margin:0 0 4px">📈 Statistik & Businessplan</h3><span class="mut">Monate, Einrichtungen, Auszahlungen, Privat vs. Kasse, €/Stunde, Prognose 2027</span></div><span class="mut">›</span></div></div>`;
   const docCard = `<div class="card" data-a="opendocs" style="cursor:pointer"><div class="row"><div class="grow"><h3 style="margin:0 0 4px">📁 Dokumente & Vorlagen</h3><span class="mut">Rahmenbedingungen fürs Heim, Terminabsagen, Datenschutzinformation</span></div><span class="mut">›</span></div></div>`;
-  return monCard + statCard + docCard + reCard + `<div class="card"><h3>Folge-Rezept fällig · ${due.length}</h3>
+  const fs = live('faelle').sort(byDate).reverse().slice(0, 4);
+  const fallCard = `<div class="card"><div class="row"><h3 class="grow" style="margin:0">🩺 Befund & Übungsplan (KI)</h3><button class="btn sm pri" data-a="fallneu" data-id="">+ Neu</button></div><div class="mut" style="margin:4px 0">Anamnese einsprechen → Tests, Maßnahmen, Übungen, Übungsblatt fürs Handy. Für Patienten direkt in der Akte.</div>${fs.map(x => { const p = byId('patienten', x.patientId); return `<div class="li" data-a="fallopen" data-id="${x.id}" style="cursor:pointer"><div class="grow">${p ? pLabel(p) : 'ohne Akte'} <span class="mut">· ${de(x.datum)} · ${esc((x.orte || []).map(o => BODY_LAB[o]).filter(Boolean).slice(0, 2).join(', '))}</span></div><span class="mut">›</span></div>`; }).join('')}</div>`;
+  return monCard + (feat('statistik') ? statCard : '') + privatCard() + (feat('dokumente') ? docCard : '') + (feat('befund') ? fallCard : '') + reCard + `<div class="card"><h3>Folge-Rezept fällig · ${due.length}</h3>
     ${due.map(({ p, r, ri }) => `<div class="li" data-a="openp" data-id="${p.id}" style="cursor:pointer"><div class="grow">${pLabel(p)}<br><span class="badge">${esc(r.heilmittel)} ${ri.used}/${r.einheiten}</span>${ri.w.map(wBadge).join('')}${rzAngefragt(p, r) ? ` <span class="badge b-ok">📠 angefordert ${de(rzAngefragt(p, r))}</span>` : ''} <span class="mut">${esc(byId('aerzte', r.arztId || p.arztId)?.name || '')}</span></div><button class="btn sm" data-a="folgerz" data-id="${p.id}">+ Rezept</button></div>`).join('') || '<div class="mut">Aktuell nichts fällig 👍</div>'}
     <div class="row" style="margin-top:10px"><button class="btn pri grow" data-a="newfax">📠 Fax an Arzt</button><button class="btn grow" data-a="anford">📋 Liste fürs Heim / PDL</button></div></div>
   <div class="card"><h3>Neuer Therapiebericht</h3><div class="row"><select id="berp" class="grow" style="font-size:16px;padding:10px;border:1px solid var(--line);border-radius:10px">
@@ -1856,6 +1868,7 @@ function diktatMic() {
   render();
 }
 function diktatCard() {
+  if (!feat('diktat')) return '';
   const d = S.draft, ki = !!DB.settings.kiKey;
   return `<div class="card" style="background:linear-gradient(135deg,#e6f4f2,#fff)"><h3 style="margin:0 0 6px">🎤 Einsprechen & KI sortieren lassen</h3>
     <div class="mut" style="margin-bottom:6px">Erzähl einfach frei, wie es läuft – Befund, Besonderheiten, was du vorschlägst. Die KI verteilt es auf die Abschnitte, korrigiert Grammatik und formuliert es in deinem Berichtsstil.</div>
@@ -1975,11 +1988,186 @@ function mehrHTML() {
   return `<div class="card">${L('sync', '🔄', 'Sync & Sicherung', last ? `Letzte Sync-Datei: ${de(last.slice(0, 10), 1)}` : 'Noch keine Sync-Datei erstellt')}
     ${L('tour', '🗓️', 'Tourplan', 'Wochentage, Zeiten, Einrichtungen')}${L('einrichtungen', '🏠', 'Einrichtungen', 'Heime, Häuser, Wohnbereiche')}
     ${L('aerzte', '🩺', 'Ärzte', 'Namen, Briefanrede, Faxnummern')}${L('bausteine', '🧩', 'Textbausteine', 'Sätze für Therapieberichte')}
-    ${L('massnahmen', '💪', 'Maßnahmen', 'Behandlungsplan-Bausteine')}<div class="li" data-a="openstat" style="cursor:pointer"><span style="font-size:22px">📈</span><div class="grow"><b>Statistik & Businessplan</b><br><span class="mut">Jahresübersicht, Auszahlungen, Prognose</span></div><span class="mut">›</span></div>${L('preise', '💶', 'Preise & Zuzahlung', 'GKV, Beihilfe, Heilpraktiker, Steigerung 2027')}${L('praxis', '👤', 'Praxis & Absender', 'Name, Telefon, E-Mail')}<div class="li" data-a="buddyaus" style="cursor:pointer"><span style="font-size:22px">🤙</span><div class="grow"><b>Tages-Buddy</b><br><span class="mut">${DB.settings.buddyAus ? 'aus – antippen zum Einschalten' : 'an – Tagesüberblick oben in „Heute“'}</span></div></div>
+    ${L('massnahmen', '💪', 'Maßnahmen', 'Behandlungsplan-Bausteine')}<div class="li" data-a="openstat" style="cursor:pointer"><span style="font-size:22px">📈</span><div class="grow"><b>Statistik & Businessplan</b><br><span class="mut">Jahresübersicht, Auszahlungen, Prognose</span></div><span class="mut">›</span></div>${L('preise', '💶', 'Preise & Zuzahlung', 'GKV, Beihilfe, Heilpraktiker, Steigerung 2027')}${L('praxis', '👤', 'Praxis & Absender', 'Name, Telefon, E-Mail')}${feat('urlaub') ? L('urlaub', '🏖', 'Urlaub & Abwesenheit', (a => a ? `nächste: ${de(a.von)} – ${de(a.bis)}` : 'Tour pausieren, Fristen prüfen')(abwListe().find(a => a.bis >= today()))) : ''}${feat('fahrten') ? L('fahrten', '🚗', 'Fahrtenbuch', 'Kilometer fürs Finanzamt') : ''}${feat('ausgaben') ? L('ausgaben', '🧾', 'Ausgaben & Belege', 'Belege abfotografieren, EÜR') : ''}${L('feat', '⚙️', 'Funktionen ein/aus', 'Extras ein- und ausblenden')}${L('datencheck', '🔧', 'Daten-Check', 'Unstimmigkeiten finden')}${L('hilfe', '❓', 'Hilfe & Anleitung', 'Kurz erklärt')}
     ${L('ki', '🤖', 'KI (Claude) & Kosten', DB.settings.kiKey ? `aktiv · diesen Monat ca. ${(Object.values(DB.settings.kiLog?.[today().slice(0, 7)] || {}).reduce((s, z) => s + z.usd, 0) * 95).toLocaleString('de-DE', { maximumFractionDigits: 1 })} ct` : 'API-Schlüssel eintragen')}${L('sicherheit', '🔐', 'Sicherheit', 'Passwort, Notfall-Schlüssel, Auto-Sperre')}${L('test', '🧪', 'Testdaten', 'Beispielpatienten zum Ausprobieren')}</div>
     ${last && diffDays(last.slice(0, 10), today()) > 3 || !last ? '<div class="card b-warn" style="background:var(--warnbg)">💡 Erstelle regelmäßig eine Sync-Datei – sie ist auch deine Sicherung, falls das Handy verloren geht.</div>' : ''}
     <p class="mut" style="text-align:center">App-Version ${APP_VERSION} · Datenbank-Schema ${DB.schema}</p>`;
 }
+const FS_ = { type: 'string' };
+/* ---------- 🩺 Befund & Plan (KI) – Anamnese, Hypothesen, Tests, Maßnahmen, Übungen ---------- */
+const BODY = [ // [id, Bezeichnung, Ansicht v=vorn h=hinten, Form e/r, x, y, w, h]
+  ['kopf', 'Kopf', 'v', 'e', 100, 18, 13, 15], ['hws', 'HWS / Nacken', 'v', 'r', 93, 33, 14, 9], ['hws', 'HWS / Nacken', 'h', 'r', 93, 31, 14, 11],
+  ['schulter_r', 'Schulter rechts', 'v', 'e', 72, 49, 11, 8], ['schulter_l', 'Schulter links', 'v', 'e', 128, 49, 11, 8],
+  ['brust', 'Brustkorb', 'v', 'r', 82, 44, 36, 30], ['bauch', 'Bauch', 'v', 'r', 83, 75, 34, 27],
+  ['oberarm_r', 'Oberarm rechts', 'v', 'r', 58, 58, 12, 29], ['oberarm_l', 'Oberarm links', 'v', 'r', 130, 58, 12, 29],
+  ['ellenbogen_r', 'Ellenbogen rechts', 'v', 'e', 64, 93, 6, 6], ['ellenbogen_l', 'Ellenbogen links', 'v', 'e', 136, 93, 6, 6],
+  ['unterarm_r', 'Unterarm/Handgelenk rechts', 'v', 'r', 57, 100, 12, 27], ['unterarm_l', 'Unterarm/Handgelenk links', 'v', 'r', 131, 100, 12, 27],
+  ['hand_r', 'Hand rechts', 'v', 'e', 62, 134, 7, 8], ['hand_l', 'Hand links', 'v', 'e', 138, 134, 7, 8],
+  ['huefte_r', 'Hüfte/Leiste rechts', 'v', 'r', 81, 103, 18, 16], ['huefte_l', 'Hüfte/Leiste links', 'v', 'r', 101, 103, 18, 16],
+  ['oberschenkel_r', 'Oberschenkel rechts', 'v', 'r', 81, 120, 17, 40], ['oberschenkel_l', 'Oberschenkel links', 'v', 'r', 102, 120, 17, 40],
+  ['knie_r', 'Knie rechts', 'v', 'e', 89, 166, 8, 7], ['knie_l', 'Knie links', 'v', 'e', 111, 166, 8, 7],
+  ['unterschenkel_r', 'Unterschenkel rechts', 'v', 'r', 83, 174, 13, 29], ['unterschenkel_l', 'Unterschenkel links', 'v', 'r', 104, 174, 13, 29],
+  ['fuss_r', 'Sprunggelenk/Fuß rechts', 'v', 'e', 89, 209, 8, 5], ['fuss_l', 'Sprunggelenk/Fuß links', 'v', 'e', 111, 209, 8, 5],
+  ['schulterblatt_l', 'Schulterblatt links', 'h', 'r', 74, 44, 20, 24], ['bws', 'BWS', 'h', 'r', 95, 44, 10, 34], ['schulterblatt_r', 'Schulterblatt rechts', 'h', 'r', 106, 44, 20, 24],
+  ['lws', 'LWS', 'h', 'r', 83, 80, 34, 20], ['gesaess_l', 'ISG/Gesäß links', 'h', 'r', 81, 101, 18, 19], ['gesaess_r', 'ISG/Gesäß rechts', 'h', 'r', 101, 101, 18, 19],
+  ['ostrecks_l', 'Oberschenkel hinten links', 'h', 'r', 81, 121, 17, 41], ['ostrecks_r', 'Oberschenkel hinten rechts', 'h', 'r', 102, 121, 17, 41],
+  ['wade_l', 'Wade/Achillessehne links', 'h', 'r', 83, 168, 13, 34], ['wade_r', 'Wade/Achillessehne rechts', 'h', 'r', 104, 168, 13, 34],
+  ['ferse_l', 'Ferse links', 'h', 'e', 89, 208, 7, 5], ['ferse_r', 'Ferse rechts', 'h', 'e', 111, 208, 7, 5]];
+const BODY_LAB = Object.fromEntries(BODY.map(b => [b[0], b[1]]));
+function bodySVG(sel) {
+  const on = new Set(sel || []), deco = ox => `<g fill="#eef1f4" stroke="none"><circle cx="${100 + ox}" cy="18" r="13"/><rect x="${58 + ox}" y="58" width="12" height="70" rx="6"/><rect x="${130 + ox}" y="58" width="12" height="70" rx="6"/></g>`;
+  const shp = (b, ox) => { const [id, lab, , f, x, y, w, h] = b, st = `class="bz${on.has(id) ? ' on' : ''}" data-a="bodyt" data-r="${id}"`;
+    return f === 'e' ? `<ellipse ${st} cx="${x + ox}" cy="${y}" rx="${w}" ry="${h}"><title>${lab}</title></ellipse>` : `<rect ${st} x="${x + ox}" y="${y}" width="${w}" height="${h}" rx="4"><title>${lab}</title></rect>`; };
+  return `<svg viewBox="40 0 330 222" class="body">${deco(0)}${deco(190)}${BODY.filter(b => b[2] === 'v').map(b => shp(b, 0)).join('')}${BODY.filter(b => b[2] === 'h').map(b => shp(b, 190)).join('')}
+    <text x="100" y="221" text-anchor="middle" class="bl">vorn</text><text x="290" y="221" text-anchor="middle" class="bl">hinten</text>
+    <text x="52" y="60" class="bl">re</text><text x="140" y="60" class="bl">li</text><text x="235" y="60" class="bl">li</text><text x="330" y="60" class="bl">re</text></svg>`;
+}
+const DAUER = [['', '–'], ['akut', 'akut (< 6 Wochen)'], ['subakut', 'subakut (6–12 Wochen)'], ['chronisch', 'chronisch (> 12 Wochen)'], ['postop', 'nach OP / Fraktur'], ['neuro', 'neurologisch / geriatrisch']];
+function fallNeu(pid) {
+  const p = byId('patienten', pid), alt = p?.geb ? Math.floor(diffDays(p.geb, today()) / 365.25) : '';
+  return { patientId: pid || '', datum: today(), alter: alt, geschlecht: p?.geschlecht || '', orte: [], nrs: '', dauer: '', ziel: '', text: '', ki: null, sel: {}, eigene: [], fuer: p?.vorname || '' };
+}
+function fallOpen(id, pid) { S.fall = id ? JSON.parse(JSON.stringify(byId('faelle', id))) : fallNeu(pid); openView({ type: 'fall' }); }
+function fallSave(quiet) { const f = put('faelle', JSON.parse(JSON.stringify(S.fall))); S.fall.id = f.id; if (!quiet) toast('💾 Gespeichert'); }
+const evBadge = e => e ? `<span class="badge ${/stark|hoch/i.test(e) ? 'b-ok' : /moderat|mittel/i.test(e) ? 'b-blue' : ''}">${esc(e)}</span>` : '';
+function fallHTML() {
+  const f = S.fall, p = byId('patienten', f.patientId), k = f.ki, sel = f.sel || {}, ki = !!DB.settings.kiKey;
+  const inp = (key, t, ph, w) => `<input type="${t}" value="${esc(f[key] ?? '')}" data-in="fset" data-k="${key}" placeholder="${ph || ''}" style="width:${w || '100%'};font-size:16px;padding:9px;border:1px solid var(--line);border-radius:10px">`;
+  const chk = (grp, i, inner) => `<label class="kpick${sel[grp + i] ? ' on' : ''}"><input type="checkbox" data-ch="fsel" data-k="${grp}${i}"${sel[grp + i] ? ' checked' : ''}><div class="grow">${inner}</div></label>`;
+  let h = `<div class="row" style="margin-bottom:10px">${backBtn()}<h2 class="grow" style="margin:0">🩺 Befund & Plan</h2>${f.id ? '<button class="btn sm danger" data-a="falldel">🗑</button>' : ''}</div>
+  <div class="card"><div class="row" style="align-items:center"><div class="grow">${p ? `<b>${pLabel(p)}</b>` : '<b>Ohne Patientenakte</b> <span class="mut">(z. B. Anfrage, Selbstzahler)</span>'}</div><span class="mut">${de(f.datum, 1)}</span></div>
+    <div class="grid2" style="margin-top:8px"><label class="f">Alter${inp('alter', 'number', 'z. B. 82')}</label><label class="f">Geschlecht<select data-ch="fset2" data-k="geschlecht" style="font-size:16px;padding:9px;border:1px solid var(--line);border-radius:10px"><option value="">–</option><option value="w"${f.geschlecht === 'w' ? ' selected' : ''}>weiblich</option><option value="m"${f.geschlecht === 'm' ? ' selected' : ''}>männlich</option></select></label>
+    <label class="f">Beschwerden seit<select data-ch="fset2" data-k="dauer" style="font-size:16px;padding:9px;border:1px solid var(--line);border-radius:10px">${DAUER.map(([v, l]) => `<option value="${v}"${f.dauer === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label><label class="f">Schmerz NRS 0–10${inp('nrs', 'number', '0–10')}</label></div></div>
+  <div class="card"><h3 style="margin:0 0 4px">Wo tut es weh?</h3><div class="mut" style="margin-bottom:4px">Antippen zum Markieren (re/li aus Sicht des Patienten).</div>${bodySVG(f.orte)}
+    <div style="margin-top:4px">${(f.orte || []).map(o => `<span class="badge b-bad">${esc(BODY_LAB[o] || o)}</span>`).join(' ') || '<span class="mut">noch nichts markiert</span>'}</div></div>
+  <div class="card"><h3 style="margin:0 0 4px">🎤 Anamnese – kurz einsprechen</h3><div class="mut" style="margin-bottom:6px">Stichworte reichen: Beschwerden, Verlauf, Auslöser, was hilft/verschlimmert, Vorerkrankungen/OPs, Medikamente (z. B. Blutverdünner), Ziele, Alltag/Hilfsmittel.</div>
+    <textarea id="fdik" data-in="fset" data-k="text" style="min-height:110px" placeholder="z. B. „Seit 3 Wochen Schmerz rechte Schulter, Arm heben über 90° geht nicht, nachts Liegen auf rechts schlimm, kein Sturz, Diabetes, will wieder Haare kämmen können…“">${esc(f.text || '')}</textarea>
+    <label class="f" style="margin-top:6px">Ziel des Patienten (optional)${inp('ziel', 'text', 'z. B. wieder allein zur Toilette, Treppe zur Tochter')}</label>
+    <div class="row" style="margin-top:8px;gap:6px;flex-wrap:wrap"><button class="btn${FREC_AN ? ' danger' : ''}" data-a="fmic">${FREC_AN ? '⏹ Stopp' : '🎤 Sprechen'}</button>
+      ${ki ? `<button class="btn pri grow" data-a="fallki">${k ? '↻ KI neu auswerten' : '✨ KI-Auswertung'}</button>` : '<span class="mut grow">Für die KI erst den API-Schlüssel eintragen (Mehr › KI).</span>'}<button class="btn" data-a="fallsave">💾</button></div>
+    <div class="mut" style="margin-top:6px;font-size:12px">🔒 An die KI gehen nur Alter, Geschlecht, Schmerzorte und dein Text${p ? ' (Name wird entfernt)' : ' – bitte keine Namen diktieren'}.</div></div>`;
+  if (!k) return h + `<div class="card mut">Die KI schlägt dir danach vor: Warnzeichen, Arbeitshypothesen, Tests, Kontraindikationen, Maßnahmen, Übungen und Patienten-Tipps – evidenzbasiert, zum Abhaken. Entscheidung und Befund bleiben bei dir.</div>`;
+  const sec = (ic, t, inner, extra = '') => `<div class="card"><div class="row" style="align-items:center"><h3 class="grow" style="margin:0 0 6px">${ic} ${t}</h3>${extra}</div>${inner}</div>`;
+  const more = g => ki ? `<button class="btn sm" data-a="fallmehr" data-g="${g}">➕ Mehr Ideen</button>` : '';
+  if ((k.redFlags || []).length) h += `<div class="card" style="background:var(--badbg);border-color:transparent"><h3 style="margin:0 0 6px;color:var(--bad)">🚩 Warnzeichen prüfen</h3>${k.redFlags.map(r => `<div style="margin:4px 0">• <b>${esc(r.text)}</b>${r.handlung ? ` – ${esc(r.handlung)}` : ''}</div>`).join('')}</div>`;
+  h += sec('📝', 'Zusammenfassung', `<div>${esc(k.zusammenfassung || '')}</div>${k.heilmittel ? `<div style="margin-top:6px"><span class="mut">Passendes Heilmittel:</span> <b>${esc(k.heilmittel)}</b></div>` : ''}`);
+  h += sec('🧭', 'Arbeitshypothesen', (k.hypothesen || []).map(x => `<div style="margin:6px 0"><b>${esc(x.titel)}</b> <span class="badge">${esc(x.wahrscheinlichkeit || '')}</span><div class="mut">${esc(x.begruendung || '')}</div></div>`).join(''));
+  h += sec('🔍', 'Tests', (k.tests || []).map((x, i) => chk('t', i, `<b>${esc(x.name)}</b> ${evBadge(x.evidenz)}<div class="mut">${esc(x.zweck || '')}</div><div style="font-size:14px">${esc(x.durchfuehrung || '')}</div>`)).join(''), more('tests'));
+  if ((k.kontraindikationen || []).length) h += sec('⛔', 'Kontraindikationen & Vorsicht', k.kontraindikationen.map(x => `<div>• ${esc(x)}</div>`).join(''));
+  h += sec('🛠', 'Maßnahmen & Techniken', (k.massnahmen || []).map((x, i) => chk('m', i, `<b>${esc(x.name)}</b> ${evBadge(x.evidenz)}<div style="font-size:14px">${esc(x.beschreibung || '')}</div>${x.dosierung ? `<div class="mut">Dosierung: ${esc(x.dosierung)}</div>` : ''}`)).join(''), more('massnahmen'));
+  h += sec('🏃', 'Übungen', (k.uebungen || []).map((x, i) => chk('u', i, `<b>${esc(x.name)}</b> ${x.level ? `<span class="badge">${esc(x.level)}</span>` : ''}<div style="font-size:14px">${esc(x.anleitung || '')}</div><div class="mut">${esc([x.dosierung, x.ziel].filter(Boolean).join(' · '))}</div>`)).join('') +
+    (f.eigene || []).map((x, i) => chk('e', i, `<b>${esc(x.name)}</b> <span class="badge">eigene</span><div style="font-size:14px">${esc(x.anleitung || '')}</div><div class="mut">${esc(x.dosierung || '')}</div>`)).join(''),
+    `${more('uebungen')}<button class="btn sm" data-a="falleigene">✎ Eigene</button>`);
+  h += sec('💬', 'Tipps für den Patienten (Education)', (k.education || []).map((x, i) => chk('x', i, esc(x))).join(''));
+  if ((k.leitlinien || []).length) h += sec('📚', 'Leitlinien & Evidenz', k.leitlinien.map(x => `<div style="margin:4px 0">• <b>${esc(x.titel)}</b>${x.hinweis ? ` – <span class="mut">${esc(x.hinweis)}</span>` : ''}</div>`).join('') + '<div class="mut" style="margin-top:6px;font-size:12px">Stand des KI-Wissens – bei wichtigen Entscheidungen die aktuelle Fassung prüfen (z. B. AWMF-Register).</div>');
+  if (k.hinweis) h += `<div class="card hint">💡 ${esc(k.hinweis)}</div>`;
+  const nU = Object.keys(sel).filter(s => sel[s] && /^[ue]/.test(s)).length;
+  h += `<div class="card"><h3 style="margin:0 0 6px">📄 Ausgabe</h3><label class="f">Übungsblatt für (Vorname, optional)${inp('fuer', 'text', 'z. B. Frau Meier')}</label>
+    <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px"><button class="btn pri grow" data-a="fallblatt" data-s="1">📲 Übungsblatt teilen (${nU})</button><button class="btn" data-a="fallblatt">📄 PDF</button><button class="btn" data-a="falltext">📋 Text für WhatsApp</button></div>
+    <div class="row" style="gap:6px;margin-top:6px"><button class="btn grow" data-a="fallplan">🗂 Behandlungsplan (PDF, für dich)</button><button class="btn" data-a="fallsave">💾 Speichern</button></div>
+    <div class="mut" style="margin-top:6px;font-size:12px">Abgehakte Übungen und Tipps kommen aufs Übungsblatt, abgehakte Tests/Maßnahmen in den Behandlungsplan. Ideal: 3–4 Übungen.</div></div>`;
+  return h;
+}
+function fallCardPatient(pid) {
+  const fs = live('faelle').filter(x => x.patientId === pid).sort(byDate).reverse();
+  return `<div class="card"><div class="row"><h3 class="grow">🩺 Befund & Plan</h3><button class="btn sm pri" data-a="fallneu" data-id="${pid}">+ Neu (KI)</button></div>
+    ${fs.map(x => `<div class="li" data-a="fallopen" data-id="${x.id}" style="cursor:pointer"><div class="grow">${de(x.datum, 1)} · ${esc((x.orte || []).map(o => BODY_LAB[o]).filter(Boolean).slice(0, 3).join(', ') || x.ki?.hypothesen?.[0]?.titel || 'Befund')}</div><span class="mut">›</span></div>`).join('') || '<div class="mut">Noch kein Befund. Anamnese einsprechen, KI schlägt Tests, Maßnahmen und Übungen vor.</div>'}</div>`;
+}
+const FITEM = (props) => ({ type: 'array', items: { type: 'object', additionalProperties: false, required: Object.keys(props), properties: Object.fromEntries(Object.keys(props).map(k => [k, FS_])) } });
+const T_PROPS = { name: 1, zweck: 1, durchfuehrung: 1, evidenz: 1 }, M_PROPS = { name: 1, beschreibung: 1, dosierung: 1, evidenz: 1 }, U_PROPS = { name: 1, anleitung: 1, dosierung: 1, ziel: 1, level: 1 };
+const FALL_SCHEMA = { type: 'object', additionalProperties: false, required: ['zusammenfassung', 'redFlags', 'hypothesen', 'tests', 'kontraindikationen', 'massnahmen', 'uebungen', 'education', 'leitlinien', 'heilmittel', 'hinweis'], properties: {
+  zusammenfassung: FS_, redFlags: FITEM({ text: 1, handlung: 1 }), hypothesen: FITEM({ titel: 1, begruendung: 1, wahrscheinlichkeit: 1 }),
+  tests: FITEM(T_PROPS), kontraindikationen: { type: 'array', items: FS_ }, massnahmen: FITEM(M_PROPS), uebungen: FITEM(U_PROPS),
+  education: { type: 'array', items: FS_ }, leitlinien: FITEM({ titel: 1, hinweis: 1 }), heilmittel: FS_, hinweis: FS_ } };
+const FALL_SYS = `Du bist ein erfahrener, evidenzorientierter Physiotherapeut und unterstützt einen Kollegen (Physiotherapeut und sektoraler Heilpraktiker für Physiotherapie, Deutschland) bei Befund und Behandlungsplanung. Er arbeitet überwiegend mobil, oft mit älteren Menschen in Pflegeheimen, aber auch mit jüngeren Privatpatienten. Schwerpunkte: aktive Therapie, Sturzprophylaxe, neurologische Rehabilitation (KG-ZNS/PNF), Manuelle Therapie.
+Antworte auf Deutsch, kompakt und praxistauglich.
+Regeln:
+- Zuerst Sicherheit: Warnzeichen (Red Flags), die ärztlich abgeklärt werden müssen, mit konkreter Handlung. Nur echte, zum Fall passende – keine Pflichtliste. Leer, wenn nichts dafür spricht.
+- Arbeitshypothesen (physiotherapeutisch, 2–4) mit kurzer Begründung und Einschätzung hoch/mittel/niedrig. Keine ärztlichen Diagnosen stellen, keine Medikamentenempfehlungen.
+- Tests (4–6): klinisch sinnvoll, im Hausbesuch durchführbar, kurz wie durchführen, worauf achten. Bei Evidenz Kürzel wie „stark“, „moderat“, „schwach“ oder „Expertenkonsens“; bekannte Gütekriterien knapp nennen, wenn du sie sicher weißt.
+- Maßnahmen (4–6) leitlinienorientiert, mit Dosierung und Evidenzstärke. Aktiv vor passiv. Berücksichtige Alter und Setting (Pflegeheim, Hilfsmittel).
+- Übungen (5–7): einfach, ohne Geräte oder mit Alltagsgegenständen, sicher für das Alter. Anleitung in einfacher Sprache für den Patienten (2–3 Sätze, per Sie), Dosierung, Ziel, Level (leicht/mittel/schwer).
+- Education: 3–5 kurze, verständliche Tipps für den Patienten (per Sie).
+- Kontraindikationen und Vorsichtsmaßnahmen zum Fall.
+- Leitlinien: nur reale, dir sicher bekannte (z. B. AWMF-, NVL-, DEGAM-, KNGF- oder internationale Leitlinien) mit einem Satz Kernaussage. Keine erfundenen Studien, keine DOIs, keine Zahlen, die du nicht sicher weißt.
+- heilmittel: passende Heilmittel-Empfehlung, falls eine Verordnung angefragt wird (z. B. „KG 2x/Woche, ggf. MT“), sonst leer.
+- hinweis: was für eine sichere Einschätzung noch fehlt (z. B. Medikamente, Sturzanamnese), sonst leer.`;
+function fallKontext() {
+  const f = S.fall, p = byId('patienten', f.patientId);
+  let t = String(document.getElementById('fdik')?.value ?? f.text ?? '');
+  if (p) for (const n of [p.name, p.vorname].filter(n => n && n.length > 2)) t = t.replace(new RegExp(n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), 'Patient');
+  t = t.replace(/Patient(\s+Patient)+/g, 'Patient');
+  return [`Alter: ${f.alter || 'unbekannt'}`, `Geschlecht: ${f.geschlecht === 'w' ? 'weiblich' : f.geschlecht === 'm' ? 'männlich' : 'unbekannt'}`, `Beschwerdedauer: ${DAUER.find(d => d[0] === f.dauer)?.[1] || 'unbekannt'}`, `Schmerz NRS: ${f.nrs !== '' && f.nrs != null ? f.nrs + '/10' : 'unbekannt'}`,
+    `Schmerzorte: ${(f.orte || []).map(o => BODY_LAB[o]).join(', ') || 'nicht markiert'}`, p ? `Setting: ${byId('einrichtungen', p.einrichtungId)?.typ === 'hb' ? 'Hausbesuch zu Hause' : 'Pflegeeinrichtung'}${p.hilfsmittel ? `, Hilfsmittel: ${p.hilfsmittel}` : ''}${p.sturz ? `, Sturzgefährdung: ${p.sturz}` : ''}` : '',
+    f.ziel ? `Ziel des Patienten: ${f.ziel}` : '', `Anamnese (Stichworte des Therapeuten):\n${t.trim() || '–'}`].filter(Boolean).join('\n');
+}
+async function fallKi() {
+  if (!kiReady()) return; if (FREC_AN) { FREC_AN = false; FREC?.stop(); }
+  const f = S.fall; f.text = document.getElementById('fdik')?.value ?? f.text;
+  if (!f.text?.trim() && !(f.orte || []).length) return toast('Erst Schmerzort markieren oder Anamnese einsprechen.');
+  const done = busy('KI wertet aus … (ca. 20–60 Sek.)'); let x;
+  try { x = await kiCall({ zweck: 'Befund & Plan', system: FALL_SYS, schema: FALL_SCHEMA, maxTokens: 9000, content: [{ type: 'text', text: fallKontext() }] }); }
+  catch (e) { toast('🤖 ' + (e.message || e), 7000); return; } finally { done(); }
+  f.ki = x; f.sel = {}; (x.uebungen || []).slice(0, 4).forEach((_, i) => f.sel['u' + i] = true); (x.education || []).slice(0, 3).forEach((_, i) => f.sel['x' + i] = true);
+  fallSave(true); render();
+}
+async function fallMehr(g) {
+  if (!kiReady()) return; const f = S.fall, k = f.ki; if (!k) return;
+  const props = g === 'tests' ? T_PROPS : g === 'massnahmen' ? M_PROPS : U_PROPS, lab = { tests: 'Tests', massnahmen: 'Maßnahmen/Techniken', uebungen: 'Übungen' }[g];
+  const schema = { type: 'object', additionalProperties: false, required: ['liste'], properties: { liste: FITEM(props) } };
+  const done = busy(`KI sucht weitere ${lab} …`); let x;
+  try { x = await kiCall({ zweck: 'Befund & Plan', system: FALL_SYS, schema, maxTokens: 4000, content: [{ type: 'text', text: `${fallKontext()}\n\nArbeitshypothesen: ${(k.hypothesen || []).map(h => h.titel).join('; ')}\n\nBereits vorgeschlagene ${lab}: ${(k[g] || []).map(i => i.name).join('; ')}\n\nAufgabe: Schlage 3–5 WEITERE, andere ${lab} vor (Varianten, Progressionen oder Alternativen), passend zum Fall. Keine Wiederholungen.` }] }); }
+  catch (e) { toast('🤖 ' + (e.message || e), 7000); return; } finally { done(); }
+  k[g] = [...(k[g] || []), ...(x.liste || [])]; fallSave(true); render(); toast(`➕ ${(x.liste || []).length} neue Vorschläge`);
+}
+function fallAuswahl() {
+  const f = S.fall, k = f.ki || {}, s = f.sel || {}, pick = (arr, g) => (arr || []).filter((_, i) => s[g + i]);
+  return { tests: pick(k.tests, 't'), massnahmen: pick(k.massnahmen, 'm'), uebungen: [...pick(k.uebungen, 'u'), ...pick(f.eigene, 'e')], edu: pick(k.education, 'x') };
+}
+const mdEsc = t => String(t || '').replace(/\*/g, '·').replace(/\n/g, ' ');
+function fallBlattMd() {
+  const f = S.fall, st = DB.settings, a = fallAuswahl();
+  return [`# Ihr Übungsprogramm`, `## ${f.fuer ? 'für ' + mdEsc(f.fuer) + ' · ' : ''}${st.praxis || st.name || ''} · ${de(today(), 1)}`, '',
+    'Bitte üben Sie regelmäßig und in Ruhe. Leichte Anstrengung ist gewollt – Schmerzen sollten dabei nicht stärker werden. Wenn doch: Übung kleiner machen oder weglassen und beim nächsten Termin Bescheid sagen.', '',
+    ...a.uebungen.flatMap((u, i) => [`### ${i + 1}. ${mdEsc(u.name)}`, mdEsc(u.anleitung), u.dosierung ? `**So oft:** ${mdEsc(u.dosierung)}` : '', u.ziel ? `*Wofür:* ${mdEsc(u.ziel)}` : '', '']),
+    ...(a.edu.length ? ['### Darauf sollten Sie achten', ...a.edu.map(e => `- ${mdEsc(e)}`), ''] : []),
+    `Bei Fragen erreichen Sie mich unter **${st.tel || ''}**. Alles Gute!`, `*${st.name || ''} · ${st.praxis || ''}*`].filter(x => x !== null).join('\n');
+}
+function fallBlattText() {
+  const f = S.fall, st = DB.settings, a = fallAuswahl();
+  return [`🏃 *Ihr Übungsprogramm*${f.fuer ? ' für ' + f.fuer : ''}`, '', ...a.uebungen.flatMap((u, i) => [`*${i + 1}. ${u.name}*`, u.anleitung, u.dosierung ? `👉 ${u.dosierung}` : '', '']),
+    ...(a.edu.length ? ['💡 *Darauf achten:*', ...a.edu.map(e => `• ${e}`), ''] : []), 'Schmerzen sollen beim Üben nicht stärker werden – sonst kleiner machen oder weglassen.', '', `Bei Fragen: ${st.tel || ''}`, `${st.name || ''} · ${st.praxis || ''}`].filter((x, i, arr) => !(x === '' && arr[i - 1] === '')).join('\n');
+}
+function fallPlanMd() {
+  const f = S.fall, k = f.ki || {}, a = fallAuswahl(), p = byId('patienten', f.patientId);
+  return [`# Befund & Behandlungsplan`, `## ${p ? mdEsc(p.kuerzel) + ' · ' : ''}${f.alter ? f.alter + ' J. · ' : ''}${f.geschlecht === 'w' ? 'weiblich · ' : f.geschlecht === 'm' ? 'männlich · ' : ''}${de(f.datum, 1)}`, '',
+    `**Schmerzorte:** ${(f.orte || []).map(o => BODY_LAB[o]).join(', ') || '–'}${f.nrs !== '' && f.nrs != null ? ` · NRS ${f.nrs}/10` : ''}${f.dauer ? ` · ${DAUER.find(d => d[0] === f.dauer)?.[1]}` : ''}`, f.ziel ? `**Ziel:** ${mdEsc(f.ziel)}` : '',
+    `**Anamnese:** ${mdEsc(f.text)}`, '', `### Zusammenfassung`, mdEsc(k.zusammenfassung),
+    ...((k.redFlags || []).length ? ['### Warnzeichen', ...k.redFlags.map(r => `- **${mdEsc(r.text)}** – ${mdEsc(r.handlung)}`)] : []),
+    '### Arbeitshypothesen', ...(k.hypothesen || []).map(h => `- **${mdEsc(h.titel)}** (${mdEsc(h.wahrscheinlichkeit)}): ${mdEsc(h.begruendung)}`),
+    ...(a.tests.length ? ['### Tests', ...a.tests.map(t => `- **${mdEsc(t.name)}** – ${mdEsc(t.zweck)} ${t.evidenz ? `*(${mdEsc(t.evidenz)})*` : ''}`)] : []),
+    ...((k.kontraindikationen || []).length ? ['### Kontraindikationen & Vorsicht', ...k.kontraindikationen.map(x => `- ${mdEsc(x)}`)] : []),
+    ...(a.massnahmen.length ? ['### Maßnahmen', ...a.massnahmen.map(m => `- **${mdEsc(m.name)}**: ${mdEsc(m.beschreibung)}${m.dosierung ? ` *Dosierung: ${mdEsc(m.dosierung)}*` : ''}`)] : []),
+    ...(a.uebungen.length ? ['### Heimübungen', ...a.uebungen.map(u => `- **${mdEsc(u.name)}** – ${mdEsc(u.dosierung)}`)] : []),
+    ...(k.heilmittel ? ['', `**Heilmittel-Empfehlung:** ${mdEsc(k.heilmittel)}`] : []),
+    ...((k.leitlinien || []).length ? ['### Leitlinien', ...k.leitlinien.map(l => `- ${mdEsc(l.titel)}`)] : []), '', '*KI-gestützter Vorschlag – fachliche Prüfung und Entscheidung durch den Therapeuten.*'].join('\n');
+}
+let FREC = null, FREC_AN = false;
+function fallMic() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) return toast('Hier bitte das 🎤 auf der Tastatur benutzen.', 5000);
+  if (FREC_AN) { FREC_AN = false; FREC?.stop(); return; }
+  FREC_AN = true; let base = (S.fall.text || '').trimEnd(); if (base) base += ' ';
+  const set = v => { S.fall.text = v; const ta = document.getElementById('fdik'); if (ta && ta.value !== v) ta.value = v; };
+  const go = () => { const r = new SR(); r.lang = 'de-DE'; r.continuous = true; r.interimResults = true;
+    r.onresult = e => { let fin = '', tmp = ''; for (let i = e.resultIndex; i < e.results.length; i++) { const t = e.results[i][0].transcript; if (e.results[i].isFinal) fin += t.trim() + ' '; else tmp += t; } base += fin; set(base + tmp); };
+    r.onerror = e => { if (/not-allowed/.test(e.error)) { FREC_AN = false; toast('Mikrofon nicht erlaubt – Tastatur-🎤 nutzen.', 6000); } };
+    r.onend = () => { if (FREC_AN) { try { go(); } catch { FREC_AN = false; render(); } } else { FREC = null; set(base.trimEnd()); render(); } };
+    r.start(); FREC = r; };
+  try { go(); } catch (e) { FREC_AN = false; toast('Mikrofon: ' + (e.message || e)); }
+  render();
+}
+
 /* ---------- 🤙 Tages-Buddy (läuft lokal, keine Daten an eine KI) ---------- */
 const BUDDY_SPRUCH = ['Heute ist ein guter Tag, um Leute wieder auf die Beine zu bringen.', 'Knie beugen, nicht den Rücken – auch beim Kofferraum.', 'Du bist der Grund, warum heute jemand ein paar Schritte mehr geht.',
   'Gangschule für die anderen, Pausenschule für dich.', 'Kaffee – Therapie – Kaffee – Therapie. Läuft. ☕', 'Sturzprophylaxe beginnt bei dir: festes Schuhwerk, freier Kopf.',
@@ -2016,6 +2204,8 @@ function buddyItems(d, blocks) {
   if (frist.length) it.push({ ic: '⏰', t: `Rezept-Check: ${frist.slice(0, 4).join(', ')}${frist.length > 4 ? ` +${frist.length - 4}` : ''}`, f: `${frist.length} Patienten heute mit Rezept-Thema (voll, Frist oder lange Pause)` });
   if (pd.length) it.push({ ic: '🩺', t: `Blanko-Start bei ${pd.join(', ')}: erst PD, dann Behandlung – 2 Zeilen unterschreiben lassen.`, f: `${pd.length} Blanko-Erstbehandlung(en): erst physiotherapeutische Diagnostik` });
   if (unt.length) it.push({ ic: '✍', t: `Auf dem Rezept vermerken, wer unterschreibt: ${unt.slice(0, 5).join(', ')}`, f: `${unt.length} Rezepte: vermerken, wer unterschreibt` });
+  if (d === today() && gFaellig()) it.push({ ic: '🩹', t: 'Kurzer Gesundheits-Check: Wie geht’s Rücken, Knie & Co. diese Woche?', a: 'gcheck', f: 'wöchentlicher Gesundheits-Check steht an' });
+  const pk = privatKandidaten().length; if (pk) it.push({ ic: '💡', t: `${pk} Kassenrezept${pk > 1 ? 'e' : ''} ohne Folgerezept – Privat weiter anbieten?`, a: 'tab', k: 'berichte', f: `${pk} Patienten könnten privat weiterbehandelt werden` });
   const mk = merkerAm(d).length; if (mk) it.push({ ic: '📌', t: `${mk} Hinweis${mk > 1 ? 'e' : ''} für heute – stehen in der Tour bei den Patienten.`, f: `${mk} Tageshinweise bei Patienten` });
   // Privat-Rechnungen
   const fertig = live('rezepte').filter(r => !r.rechnungId && (rezeptInfo(r).rest <= 0 || r.abbruch) && rezDa(r).length && !isGKV(r));
@@ -2028,7 +2218,7 @@ function buddyItems(d, blocks) {
   return it;
 }
 function buddyHTML(d, blocks) {
-  if (DB.settings.buddyAus) return '';
+  if (DB.settings.buddyAus || !feat('buddy')) return '';
   const td = today(), isT = d === td, hr = new Date().getHours(), vor = buddyVor();
   const heute = blocks.length ? geplantAm(wd(d), d).filter(p => !p.iso) : [], vis = live('besuche').filter(v => v.datum === d);
   const da = vis.filter(v => v.status === 'da').length, abg = vis.filter(v => v.status === 'abgesagt' || v.status === 'ausfall').length;
@@ -2056,7 +2246,7 @@ function buddyHTML(d, blocks) {
   if (wNow && wPrev) mot.push(`Diese Woche bisher ${wNow} Behandlungen (letzte Woche bis ${TAGE[wd(d)]}: ${wPrev}).`);
   try { const y = d.slice(0, 4), tot = stTage().filter(t => t.d.startsWith(y) && t.d <= d).reduce((s, t) => s + t.n, 0); if (tot > 100) { const ziel = Math.ceil((tot + 1) / 500) * 500; mot.push(ziel - tot <= 60 ? `🎯 Noch <b>${ziel - tot}</b> bis zur ${ziel.toLocaleString('de-DE')}. Behandlung ${y}!` : `${tot.toLocaleString('de-DE')} Behandlungen in ${y} – das ist eine ganze Kleinstadt in Bewegung.`); } } catch (e) {}
   S.buddyFakten = { d, txt: buddyFakten(d, { heute, einr, ende, sw, da, abg, vis, items, mot, gruss }) };
-  const ki = DB.settings.buddyKi?.d === d ? DB.settings.buddyKi : null, kiBtn = DB.settings.kiKey ? `<div class="row" style="margin-top:8px;gap:6px">${ki ? '' : `<button class="btn sm pri" data-a="buddyki"${S.buddyLaden ? ' disabled' : ''}>${S.buddyLaden ? '✨ Buddy denkt nach …' : '✨ KI-Briefing'}</button>`}</div>` : '';
+  const ki = feat('buddyKi') && DB.settings.buddyKi?.d === d ? DB.settings.buddyKi : null, kiBtn = DB.settings.kiKey && feat('buddyKi') ? `<div class="row" style="margin-top:8px;gap:6px">${ki ? '' : `<button class="btn sm pri" data-a="buddyki"${S.buddyLaden ? ' disabled' : ''}>${S.buddyLaden ? '✨ Buddy denkt nach …' : '✨ KI-Briefing'}</button>`}</div>` : '';
   const kiBox = ki ? `<div class="bki"><div>${esc(ki.text).replace(/\n/g, '<br>')}</div><div class="row" style="margin-top:8px;gap:6px"><button class="btn sm pri" data-a="buddysprich">${S.buddySpricht ? '⏹ Stopp' : '🔊 Vorlesen'}</button><button class="btn sm" data-a="buddyki"${S.buddyLaden ? ' disabled' : ''}>${S.buddyLaden ? '…' : '↻ Neu'}</button><span class="mut grow" style="text-align:right;font-size:12px">KI · ${esc(ki.at || '')}${ki.ct != null ? ` · ca. ${eur(ki.ct)} ct` : ''}</span></div></div>` : '';
   const spruch = BUDDY_SPRUCH[(parseISO(d).getDate() * 7 + parseISO(d).getMonth()) % BUDDY_SPRUCH.length];
   return `<div class="card buddy"><div class="row" style="align-items:center"><h3 class="grow" style="margin:0;text-transform:none;font-size:18px;color:var(--ink)">🤙 ${gruss}</h3><button class="btn sm" data-a="buddyzu" data-d="${d}">👍 Alles klar</button></div>
@@ -2099,6 +2289,252 @@ function buddySprich() {
   u.lang = 'de-DE'; if (v.length) u.voice = v.find(x => /google|neural|natural|premium/i.test(x.name)) || v[0]; u.rate = 1.02;
   u.onend = u.onerror = () => { S.buddySpricht = false; render(); };
   ss.cancel(); ss.speak(u); S.buddySpricht = true; render();
+}
+
+/* ---------- ⚙️ Funktionen ein/aus ---------- */
+const FEATS = [['buddy', '🤙 Tages-Buddy', 'Tagesüberblick oben in „Heute“'], ['buddyKi', '✨ KI-Briefing im Buddy', 'Text per KI, mit Vorlesen'], ['ampel', '💚 Belastungs-Ampel', 'in „Heute“ und bei Neuaufnahmen'],
+  ['gcheck', '🩹 Gesundheits-Check', 'Wöchentliche Abfrage: Rücken, Nacken, Schulter, Hüfte, Knie …'], ['befund', '🩺 Befund & Plan (KI)', 'Anamnese, Tests, Übungen, Übungsblatt'], ['messung', '📏 Verlaufsmessung', 'TUG, Chair-Stand, Tinetti … in der Patientenakte'],
+  ['diktat', '🎤 Bericht einsprechen', 'KI sortiert dein Diktat in den Bericht'], ['privat', '💡 Privat-Potenzial', 'Hinweis, wenn ein Kassenrezept ohne Folgerezept endet'], ['mahnung', '🔔 Zahlungserinnerung', 'bei offenen Privatrechnungen'],
+  ['statistik', '📈 Statistik & Prognose', ''], ['fahrten', '🚗 Fahrtenbuch', 'Kilometer aus dem Tourplan'], ['ausgaben', '🧾 Ausgaben & Belege', 'Belege abfotografieren, EÜR'],
+  ['urlaub', '🏖 Urlaub & Abwesenheit', 'Tour pausieren, Pausen-Vermerk, Fristen-Check'], ['dokumente', '📁 Dokumente & Vorlagen', '']];
+const feat = k => DB.settings.feat?.[k] !== false;
+function featHTML() {
+  return `<div class="row" style="margin-bottom:10px">${backBtn()}<h2 class="grow" style="margin:0">⚙️ Funktionen ein/aus</h2></div>
+  <div class="card"><div class="mut" style="margin-bottom:6px">Was du nicht brauchst, einfach ausschalten – es verschwindet aus der App. Deine Daten bleiben erhalten.</div>
+  ${FEATS.map(([k, t, s]) => `<label class="li" style="cursor:pointer"><div class="grow"><b>${t}</b>${s ? `<br><span class="mut">${esc(s)}</span>` : ''}</div><input type="checkbox" data-ch="feattog" data-k="${k}"${feat(k) ? ' checked' : ''} style="width:22px;height:22px"></label>`).join('')}</div>`;
+}
+
+/* ---------- 🏖 Urlaub & Abwesenheit ---------- */
+const ABW_ART = { urlaub: ['🏖', 'Urlaub', 'F'], krank: ['🤒', 'Krankheit', 'K'], fortbildung: ['🎓', 'Fortbildung', 'F'], frei: ['🗓️', 'frei', 'F'] };
+const abwListe = () => (DB.settings.abwesend || []).slice().sort((a, b) => a.von < b.von ? -1 : 1);
+const abwAm = d => feat('urlaub') ? abwListe().find(a => a.von <= d && a.bis >= d) : null;
+function abwCode(a, b) { if (!feat('urlaub')) return ''; const x = abwListe().find(z => z.von < b && z.bis > a); return x ? (ABW_ART[x.art]?.[2] || 'F') : ''; }
+function tourTage(p, von, bis) { const tg = new Set(live('bloecke').filter(b => (p.bloecke || []).includes(b.id)).map(b => b.tag)); let n = 0; for (let d = von; d <= bis; d = addDays(d, 1)) if (tg.has(wd(d)) && !abwAm(d)) n++; return n; }
+function abwPruefung(a) {
+  const out = [], td = today();
+  for (const p of live('patienten').filter(p => p.status === 'aktiv')) {
+    const r = currentRezept(p); if (!r || r.status === 'abgeschlossen' || hasNewer(p, r)) continue; const ri = rezeptInfo(r), bis7 = addDays(a.bis, 7);
+    if (!ri.first && ri.beginnBis && ri.beginnBis >= a.von && ri.beginnBis <= bis7) out.push({ p, lvl: 'bad', txt: `Beginnfrist endet ${de(ri.beginnBis)} – vor der Abwesenheit anfangen` });
+    if (ri.gueltigBis && ri.rest > 0 && ri.gueltigBis >= a.von && ri.gueltigBis <= bis7) out.push({ p, lvl: 'bad', txt: `Rezept nur gültig bis ${de(ri.gueltigBis)} – ${ri.rest} Behandlung(en) könnten verfallen` });
+    if (r.blanko && ri.blankoBis && ri.blankoBis >= a.von && ri.blankoBis <= bis7) out.push({ p, lvl: 'bad', txt: `Blanko endet ${de(ri.blankoBis)}` });
+    const vorher = a.von > td ? tourTage(p, td, addDays(a.von, -1)) : 0;
+    if (ri.rest > 0 && ri.rest <= vorher + FOLGE_AB && !rzAngefragt(p, r)) out.push({ p, lvl: 'warn', txt: `noch ${ri.rest} Behandlungen, ${vorher} Termine bis zur Abwesenheit – Folgerezept vorher anfordern` });
+  }
+  return out;
+}
+function urlaubHTML() {
+  const L = abwListe(), td = today();
+  return `<div class="row" style="margin-bottom:10px">${backBtn()}<h2 class="grow" style="margin:0">🏖 Urlaub & Abwesenheit</h2><button class="btn sm pri" data-a="abwneu">+ Neu</button></div>
+  <div class="card mut">Während einer Abwesenheit ist die Tour leer. Pausen über 14 Tage bekommen beim Abhaken automatisch den Vermerk <b>F</b> (Urlaub/Fortbildung) bzw. <b>K</b> (Krankheit) – kein Nachfragen mehr.</div>
+  ${L.filter(a => a.bis >= addDays(td, -30)).map(a => { const [ic, lab] = ABW_ART[a.art] || ABW_ART.frei, pr = a.bis >= td ? abwPruefung(a) : [];
+    return `<div class="card"><div class="row" style="align-items:center"><div class="grow"><b>${ic} ${lab}: ${de(a.von, 1)} – ${de(a.bis, 1)}</b>${a.notiz ? `<br><span class="mut">${esc(a.notiz)}</span>` : ''}</div><button class="btn sm" data-a="abwedit" data-id="${a.id}">✎</button></div>
+      ${a.bis >= td ? `${pr.length ? `<div style="margin-top:8px"><b>Vorher erledigen (${pr.length})</b>${pr.map(x => `<div class="li" data-a="openp" data-id="${x.p.id}" style="cursor:pointer"><div class="grow">${pLabel(x.p)}<br><span class="badge b-${x.lvl}">${esc(x.txt)}</span></div><span class="mut">›</span></div>`).join('')}</div>` : '<div class="mut" style="margin-top:6px">✓ Keine Rezepte, die in dieser Zeit Probleme machen.</div>'}
+        <div class="row" style="margin-top:8px;gap:6px"><button class="btn sm" data-a="abwinfo" data-id="${a.id}">📄 Info für die Heime</button><button class="btn sm" data-a="anford">📋 Rezepte-Liste für PDL</button></div>` : '<span class="mut">vorbei</span>'}</div>`; }).join('') || '<div class="card mut">Noch nichts eingetragen.</div>'}`;
+}
+function abwForm(a) {
+  openForm({ title: a ? 'Abwesenheit ändern' : 'Abwesenheit eintragen', obj: a || { art: 'urlaub', von: today(), bis: today() }, fields: [{ k: 'art', l: 'Art', t: 'select', o: Object.entries(ABW_ART).map(([k, v]) => [k, v[0] + ' ' + v[1]]) },
+    { k: 'von', l: 'von', t: 'date', req: true }, { k: 'bis', l: 'bis einschließlich', t: 'date', req: true }, { k: 'notiz', l: 'Notiz (z. B. Vertretung)' }],
+    onSave: v => { if (v.bis < v.von) { toast('„bis“ liegt vor „von“'); return false; } const L = (DB.settings.abwesend || []).filter(x => x.id !== a?.id); L.push({ ...v, id: a?.id || uid() }); setSettings({ abwesend: L }); },
+    onDelete: a ? () => { setSettings({ abwesend: (DB.settings.abwesend || []).filter(x => x.id !== a.id) }); return true; } : null });
+}
+
+/* ---------- 🚗 Fahrtenbuch ---------- */
+const FB_NAME = { home: '🏠 Zuhause', dorea: 'Dorea', drk: 'DRK Fallingbostel', walsrode: 'DRK Walsrode', schrieb: 'Schriebershof' }, FB_ORDER = ['dorea', 'drk', 'walsrode', 'schrieb'];
+const kmGet = (a, b) => { const m = DB.settings.km || {}; return Number(m[a + '|' + b] ?? m[b + '|' + a] ?? 0); };
+function fbRoute(t) { const r = ['home', ...FB_ORDER.filter(k => (t.e[k] || 0) > 0), 'home']; let km = 0; for (let i = 1; i < r.length; i++) km += kmGet(r[i - 1], r[i]); if ((t.e.hb || 0) > 0) km += Number(DB.settings.kmHb || 0); return { r, km }; }
+function fbDaten() {
+  const tage = stTage().filter(t => t.n > 0), paare = new Map(), mon = {};
+  for (const t of tage) { const { r, km } = fbRoute(t); for (let i = 1; i < r.length; i++) { const k = [r[i - 1], r[i]].sort().join('|'); if (r[i - 1] !== r[i]) paare.set(k, (paare.get(k) || 0) + 1); }
+    const x = mon[t.d.slice(0, 7)] ||= { m: t.d.slice(0, 7), tage: 0, km: 0 }; x.tage++; x.km += km; }
+  return { tage, paare: [...paare.entries()].sort((a, b) => b[1] - a[1]), mon: Object.values(mon).sort((a, b) => a.m < b.m ? -1 : 1) };
+}
+function fahrtenHTML() {
+  const F = fbDaten(), satz = 0.30, sum = F.mon.reduce((s, x) => s + x.km, 0), fehlt = F.paare.filter(([k]) => !kmGet(...k.split('|'))).length;
+  const nm = k => k.split('|').map(x => FB_NAME[x] || x).join(' ↔ ');
+  return `<div class="row" style="margin-bottom:10px">${backBtn()}<h2 class="grow" style="margin:0">🚗 Fahrtenbuch</h2></div>
+  <div class="card"><h3 style="margin:0 0 6px">1 · Strecken (einfache Fahrt, km)</h3><div class="mut" style="margin-bottom:6px">Einmal eintragen – die App rechnet jeden Tourtag: Zuhause → Einrichtungen → Zuhause.</div>
+    ${F.paare.map(([k, n]) => `<div class="row" style="align-items:center;padding:4px 0;border-bottom:1px solid var(--line)"><span class="grow">${nm(k)} <span class="mut">· ${n}×</span></span><input type="number" step="0.1" value="${kmGet(...k.split('|')) || ''}" placeholder="km" data-ch="kmset" data-k="${k}" style="width:90px;font-size:16px;padding:7px;border:1px solid var(--line);border-radius:8px"></div>`).join('')}
+    <div class="row" style="align-items:center;padding:4px 0"><span class="grow">Umweg an Tagen mit Einzelhausbesuchen</span><input type="number" step="0.1" value="${DB.settings.kmHb || ''}" placeholder="km" data-ch="kmhb" style="width:90px;font-size:16px;padding:7px;border:1px solid var(--line);border-radius:8px"></div>
+    ${fehlt ? `<div class="hint" style="margin-top:6px">Noch ${fehlt} Strecke(n) ohne km.</div>` : ''}</div>
+  <div class="card"><h3 style="margin:0 0 6px">2 · Kilometer ${F.mon[0]?.m.slice(0, 4) || ''}</h3><div class="mx"><table><thead><tr><th class="lab">Monat</th><th>Tourtage</th><th>km</th><th>× ${eur(satz)} €</th></tr></thead><tbody>
+    ${F.mon.map(x => `<tr><td class="lab">${ymLabel(x.m)}</td><td>${x.tage}</td><td>${eur0(x.km)}</td><td>${eur(x.km * satz)} €</td></tr>`).join('')}
+    <tr class="c-sum"><td class="lab"><b>Gesamt</b></td><td>${F.tage.length}</td><td><b>${eur0(sum)}</b></td><td><b>${eur(sum * satz)} €</b></td></tr></tbody></table></div>
+    <div class="row" style="margin-top:8px;gap:6px"><button class="btn pri" data-a="fbcsv">⬇ Tabelle (CSV) für Steuerberater</button><button class="btn" data-a="fbpdf">📄 PDF</button></div>
+    <p class="mut" style="margin:8px 0 0">Fahrten als Angestellter zwischen den Einrichtungen sind oft als Reisekosten (0,30 €/km) oder über die Entfernungspauschale absetzbar, wenn der Arbeitgeber sie nicht erstattet – welche Variante passt, entscheidet dein Steuerberater (Stichwort „erste Tätigkeitsstätte“). Privatpatienten-Fahrten laufen über deine EÜR.</p></div>`;
+}
+
+/* ---------- 📏 Verlaufsmessung ---------- */
+const MTESTS = { tug: ['Timed Up and Go', 'Sek.', -1], cst30: ['30-Sek.-Chair-Stand', 'Wdh.', 1], sts5: ['5× Sit-to-Stand', 'Sek.', -1], tinetti: ['Tinetti (POMA)', 'Punkte', 1], berg: ['Berg Balance Scale', 'Punkte', 1],
+  gang10: ['10-m-Gehtest', 'Sek.', -1], gehstrecke: ['Gehstrecke', 'm', 1], einbein: ['Einbeinstand', 'Sek.', 1], nrs: ['Schmerz (NRS)', '/10', -1], handkraft: ['Handkraft', 'kg', 1], frei: ['Eigener Wert', '', 1] };
+const mName = m => m.test === 'frei' ? (m.label || 'Eigener Wert') : MTESTS[m.test]?.[0] || m.test;
+const mEinh = m => m.test === 'frei' ? (m.einheit || '') : MTESTS[m.test]?.[1] || '';
+const nf = x => Number(x).toLocaleString('de-DE', { maximumFractionDigits: 1 });
+function mGruppen(pid) { const g = {}; for (const m of live('messungen').filter(m => m.patientId === pid).sort(byDate)) (g[m.test === 'frei' ? 'frei:' + (m.label || '') : m.test] ||= []).push(m); return g; }
+function spark(vals, dir) {
+  if (vals.length < 2) return ''; const mn = Math.min(...vals), mx = Math.max(...vals), w = 110, h = 28, sx = i => 4 + i * (w - 8) / (vals.length - 1), sy = v => mx === mn ? h / 2 : h - 4 - (v - mn) / (mx - mn) * (h - 8);
+  const gut = (vals[vals.length - 1] - vals[0]) * dir >= 0;
+  return `<svg width="${w}" height="${h}" style="vertical-align:middle"><polyline fill="none" stroke="${gut ? '#16a34a' : '#b91c1c'}" stroke-width="2" points="${vals.map((v, i) => `${sx(i)},${sy(v)}`).join(' ')}"/>${vals.map((v, i) => `<circle cx="${sx(i)}" cy="${sy(v)}" r="2.3" fill="${gut ? '#16a34a' : '#b91c1c'}"/>`).join('')}</svg>`;
+}
+function messCard(pid) {
+  if (!feat('messung')) return '';
+  const G = mGruppen(pid);
+  return `<div class="card"><div class="row"><h3 class="grow">📏 Verlaufsmessung</h3><button class="btn sm pri" data-a="messneu" data-id="${pid}">+ Messung</button></div>
+    ${Object.values(G).map(ms => { const a = ms[0], z = ms[ms.length - 1], dir = MTESTS[a.test]?.[2] ?? 1, d = Number(z.wert) - Number(a.wert), gut = d * dir > 0;
+      const tug = a.test === 'tug' && Number(z.wert) >= 13.5 ? ' <span class="badge b-warn">Sturzrisiko erhöht (≥ 13,5 s)</span>' : '';
+      return `<div class="li" data-a="messliste" data-id="${pid}" data-k="${esc(a.test === 'frei' ? 'frei:' + (a.label || '') : a.test)}" style="cursor:pointer"><div class="grow"><b>${esc(mName(a))}</b>: ${nf(z.wert)} ${esc(mEinh(a))} <span class="mut">(${de(z.datum)})</span>${tug}
+        ${ms.length > 1 ? `<br><span class="mut">${nf(a.wert)} → ${nf(z.wert)} seit ${de(a.datum)}</span> <b style="color:${d === 0 ? 'var(--mut)' : gut ? 'var(--ok)' : 'var(--bad)'}">${d === 0 ? '±0' : (d > 0 ? '+' : '') + nf(d)} ${gut ? '↗ besser' : d === 0 ? '' : '↘ schlechter'}</b>` : ''}</div>${spark(ms.map(m => Number(m.wert)), dir)}</div>`; }).join('') || '<div class="mut">Noch keine Messwerte. Tipp: TUG oder Chair-Stand am Anfang und vor dem Bericht – macht Fortschritte für den Arzt sichtbar.</div>'}</div>`;
+}
+function messForm(pid, m) {
+  openForm({ title: m ? 'Messung ändern' : 'Neue Messung', obj: m || { datum: today(), test: live('messungen').filter(x => x.patientId === pid).sort(byDate).pop()?.test || 'tug' }, fields: [
+    { k: 'test', l: 'Test', t: 'select', o: Object.entries(MTESTS).map(([k, v]) => [k, `${v[0]}${v[1] ? ' (' + v[1] + ')' : ''}`]) }, { k: 'wert', l: 'Wert', t: 'number', req: true }, { k: 'datum', l: 'Datum', t: 'date' },
+    { k: 'label', l: 'Nur bei „Eigener Wert“: Bezeichnung (z. B. Flexion Schulter re)' }, { k: 'einheit', l: 'Nur bei „Eigener Wert“: Einheit (z. B. °)' }, { k: 'notiz', l: 'Notiz (z. B. mit Rollator)' }],
+    onSave: v => { put('messungen', { ...(m || {}), ...v, wert: Number(String(v.wert).replace(',', '.')), patientId: pid }); },
+    onDelete: m ? () => { del('messungen', m.id); return true; } : null });
+}
+function messChips(p, r) {
+  if (!feat('messung')) return [];
+  const ab = r ? addDays(r.datum, -120) : addDays(today(), -180), out = [];
+  for (const ms of Object.values(mGruppen(p.id))) { const L = ms.filter(m => m.datum >= ab); if (!L.length) continue; const a = L[0], z = L[L.length - 1], dir = MTESTS[a.test]?.[2] ?? 1, e = mEinh(a), d = Number(z.wert) - Number(a.wert);
+    out.push(L.length < 2 ? `${mName(a)}: aktuell ${nf(z.wert)} ${e} (${de(z.datum)}).` : d === 0 ? `${mName(a)}: unverändert bei ${nf(z.wert)} ${e} (${de(a.datum)} – ${de(z.datum)}).` : `${mName(a)}: ${d * dir > 0 ? 'Verbesserung' : 'Verschlechterung'} von ${nf(a.wert)} auf ${nf(z.wert)} ${e} (${de(a.datum)} – ${de(z.datum)}).`); }
+  return out;
+}
+
+/* ---------- 🧾 Ausgaben & Belege ---------- */
+const KAT = ['Fahrtkosten', 'Berufshaftpflicht & Beiträge', 'Fortbildung & Software', 'Praxisbedarf & Material', 'Büromaterial', 'Telefon & Internet', 'Arbeitskleidung', 'Porto', 'Sonstiges'];
+function ausgabenHTML() {
+  const y = S.ausJahr || today().slice(0, 4), L = live('ausgaben').filter(a => (a.datum || '').startsWith(y)).sort(byDate).reverse();
+  const anteil = a => Number(a.betrag || 0) * (a.prozent === '' || a.prozent == null ? 100 : Number(a.prozent)) / 100, sum = L.reduce((s, a) => s + anteil(a), 0);
+  const kat = {}; for (const a of L) kat[a.kat || 'Sonstiges'] = (kat[a.kat || 'Sonstiges'] || 0) + anteil(a);
+  return `<div class="row" style="margin-bottom:10px">${backBtn()}<h2 class="grow" style="margin:0">🧾 Ausgaben ${y}</h2></div>
+  <div class="row" style="gap:6px;margin-bottom:10px">${DB.settings.kiKey ? '<button class="btn pri grow" data-a="ausfoto">📷 Beleg abfotografieren</button>' : ''}<button class="btn grow" data-a="ausneu">+ Manuell</button></div>
+  <div class="card"><div class="tiles"><div class="tile"><span class="mut">Betriebsausgaben ${y}</span><b>${eur(sum)} €</b><span class="mut">${L.length} Belege in der App</span></div></div>
+    ${Object.entries(kat).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="row" style="padding:3px 0;border-bottom:1px solid var(--line)"><span class="grow">${esc(k)}</span><b>${eur(v)} €</b></div>`).join('')}
+    <div class="row" style="margin-top:8px;gap:6px"><button class="btn sm" data-a="auscsv">⬇ CSV für Steuerberater</button><select data-ch="ausjahr" style="padding:6px;border-radius:8px;border:1px solid var(--line)">${[...new Set([today().slice(0, 4), ...live('ausgaben').map(a => (a.datum || '').slice(0, 4)).filter(Boolean)])].sort().reverse().map(j => `<option${j === y ? ' selected' : ''}>${j}</option>`).join('')}</select></div>
+    ${stHist() && y === '2026' ? `<p class="mut" style="margin:6px 0 0">Deine Aufstellung bis ${de(stHist().stand, 1)} (${eur((stHist().kosten || []).reduce((s, k) => s + k[1], 0))} €) steckt in der Statistik – hier nur Belege danach erfassen.</p>` : ''}</div>
+  <div class="card">${L.map(a => `<div class="li" data-a="ausedit" data-id="${a.id}" style="cursor:pointer"><div class="grow"><b>${esc(a.text || a.kat)}</b><br><span class="mut">${de(a.datum)} · ${esc(a.kat || '')}${a.prozent && Number(a.prozent) !== 100 ? ` · ${a.prozent} % betrieblich` : ''}</span></div><b>${eur(a.betrag)} €</b></div>`).join('') || '<div class="mut">Noch keine Belege. Das Original (Papier/PDF) bitte trotzdem aufbewahren.</div>'}</div>`;
+}
+function ausForm(a) {
+  openForm({ title: a?.id ? 'Ausgabe ändern' : 'Ausgabe', obj: a || { datum: today(), kat: 'Praxisbedarf & Material', prozent: 100 }, fields: [
+    { k: 'text', l: 'Was (z. B. Theraband, Amazon)', req: true }, { k: 'betrag', l: 'Betrag brutto (€)', t: 'number', req: true }, { k: 'datum', l: 'Datum', t: 'date' },
+    { k: 'kat', l: 'Kategorie', t: 'select', o: KAT.map(k => [k, k]) }, { k: 'prozent', l: 'Betrieblicher Anteil in % (z. B. Handy 50)', t: 'number' }],
+    onSave: v => { put('ausgaben', { ...(a || {}), ...v, betrag: Number(String(v.betrag).replace(',', '.')) || 0, prozent: v.prozent === '' ? 100 : Number(v.prozent) }); },
+    onDelete: a?.id ? () => { del('ausgaben', a.id); return true; } : null });
+}
+async function ausFoto() {
+  if (!kiReady()) return; const files = await pickImages(); if (!files.length) return;
+  const done = busy('KI liest den Beleg …'); let x;
+  try { const imgs = []; for (const f of files.slice(0, 2)) imgs.push(await prepImage(f));
+    x = await kiCall({ zweck: 'Beleg', model: 'claude-haiku-5-5', maxTokens: 1500, system: 'Lies einen Kassenbon, eine Rechnung oder einen Online-Bestellbeleg aus. Gib das Belegdatum (YYYY-MM-DD), den Gesamtbetrag brutto in Euro als Zahl, eine kurze Beschreibung (Händler + was, max. 6 Wörter) und die passendste Kategorie zurück. Wenn etwas nicht lesbar ist, leer bzw. 0.',
+      schema: { type: 'object', additionalProperties: false, required: ['datum', 'betrag', 'text', 'kat'], properties: { datum: { type: 'string' }, betrag: { type: 'number' }, text: { type: 'string' }, kat: { type: 'string', enum: KAT } } },
+      content: [...imgs.map(imgBlock), { type: 'text', text: 'Bitte auslesen.' }] }); }
+  catch (e) { toast('🤖 ' + (e.message || e), 7000); return; } finally { done(); }
+  ausForm({ datum: /^\d{4}-\d\d-\d\d$/.test(x.datum) ? x.datum : today(), betrag: x.betrag || '', text: x.text || '', kat: x.kat || 'Sonstiges', prozent: x.kat === 'Telefon & Internet' ? 50 : 100 });
+}
+const ausAppSumme = (y, ab) => live('ausgaben').filter(a => (a.datum || '').startsWith(y) && (!ab || a.datum > ab)).reduce((s, a) => s + Number(a.betrag || 0) * (a.prozent === '' || a.prozent == null ? 100 : Number(a.prozent)) / 100, 0);
+
+/* ---------- 💡 Privat-Potenzial ---------- */
+function privatKandidaten() {
+  if (!feat('privat')) return []; const td = today();
+  return live('patienten').filter(p => ['aktiv', 'archiv', 'pausiert'].includes(p.status) && (p.kostentraeger || 'GKV') === 'GKV' && !p.privatAngebot).map(p => {
+    const r = currentRezept(p); if (!r || hasNewer(p, r)) return null; const ri = rezeptInfo(r); if (!(r.status === 'abgeschlossen' || ri.rest <= 0)) return null;
+    const last = ri.last || r.abbruch?.datum || r.datum, t = diffDays(last, td); if (t < 10 || t > 60 || (r.abbruch && /verstorb/i.test(r.abbruch.grund || ''))) return null; return { p, r, last };
+  }).filter(Boolean);
+}
+function privatCard() {
+  const K = privatKandidaten(); if (!K.length) return '';
+  return `<div class="card"><h3 style="margin:0 0 4px">💡 Privat weiterbehandeln anbieten? · ${K.length}</h3><div class="mut" style="margin-bottom:6px">Kassenrezept beendet, seit über 10 Tagen kein Folgerezept. Vielleicht möchten Angehörige als Selbstzahler weitermachen.</div>
+    ${K.map(({ p, last }) => `<div class="li"><div class="grow" data-a="openp" data-id="${p.id}" style="cursor:pointer">${pLabel(p)}<br><span class="mut">letzte Behandlung ${de(last)}</span></div><button class="btn sm" data-a="privinfo" data-id="${p.id}">📄 Info</button><button class="btn sm" data-a="privok" data-id="${p.id}" title="Angesprochen">✓</button><button class="btn sm" data-a="privnein" data-id="${p.id}" title="Passt nicht">✕</button></div>`).join('')}</div>`;
+}
+function privatPreise() { const L = id => Number(byId('leistungen', id)?.hp || 0); return { heim: L('L-KG') + L('L-HBS'), haus: L('L-KG') + L('L-HB') }; }
+
+/* ---------- 🔔 Zahlungserinnerung ---------- */
+const reUeberfaellig = rc => rc.status !== 'bezahlt' && rc.datum && diffDays(rc.datum, today()) > 21;
+function erinnerungMd(rc) {
+  const st = DB.settings, p = byId('patienten', rc.patientId) || {};
+  return [`# Zahlungserinnerung`, `## Rechnung Nr. ${rc.nr} vom ${de(rc.datum, 1)}`, '', ...String(rc.empf || '').split('\n').filter(Boolean), '', `${st.plzort ? st.plzort.replace(/^\d+\s*/, '') + ', ' : ''}${de(today(), 1)}`, '',
+    rc.anrede || 'Sehr geehrte Damen und Herren,', '', `sicher ist es im Alltag untergegangen: Für meine Rechnung Nr. **${rc.nr}** vom ${de(rc.datum, 1)} über **${eur(rc.summe)} €** konnte ich bisher keinen Zahlungseingang feststellen.`, '',
+    `Ich bitte Sie, den Betrag in den nächsten **14 Tagen**${st.bank ? ` auf mein Konto bei der ${st.bank}` : ''}${st.iban ? ` (IBAN ${st.iban})` : ''} zu überweisen. Sollten Sie inzwischen bezahlt haben, betrachten Sie dieses Schreiben bitte als gegenstandslos.`, '',
+    `Bei Fragen erreichen Sie mich unter ${st.tel || ''}.`, '', 'Mit freundlichen Grüßen', '', `${st.name || ''}`, `*${st.praxis || ''}*`].join('\n');
+}
+
+/* ---------- 📅 Prognose laufender Monat ---------- */
+function monatsPrognose(R) {
+  const td = today(), ym = td.slice(0, 7), ende = (() => { const d = parseISO(td); return `${ym}-${pad(new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())}`; })();
+  const vis = live('besuche').filter(v => v.datum.startsWith(ym) && v.datum <= td), da = vis.filter(v => v.status === 'da').length, ab = vis.filter(v => v.status !== 'da').length;
+  const quote = da + ab >= 20 ? da / (da + ab) : 0.92; let plan = 0, tage = 0;
+  for (let d = addDays(td, 1); d <= ende; d = addDays(d, 1)) { if (abwAm(d)) continue; const n = geplantAm(wd(d), d).filter(p => !p.iso).length; if (n) { plan += n; tage++; } }
+  const erw = Math.round(da + plan * quote), wert = erw * R.wertBE;
+  return { ym, da, plan: Math.round(plan * quote), tage, erw, wert, aus: ymAdd(ym, Number(DB.settings.auszahlungMonate) || 2), quote };
+}
+
+/* ---------- 🩹 Gesundheits-Check ---------- */
+const GREG = [['ruecken', 'Rücken (LWS)'], ['nacken', 'Nacken/HWS'], ['schulter', 'Schulter'], ['huefte', 'Hüfte'], ['knie', 'Knie'], ['hand', 'Hand/Handgelenk']], GSKALA = [['0', '😀 gut'], ['1', '🙂 leicht'], ['2', '😐 deutlich'], ['3', '😣 stark']];
+const gLetzter = () => live('gcheck').sort(byDate).pop();
+const gFaellig = () => feat('gcheck') && (!gLetzter() || diffDays(gLetzter().datum, today()) >= 7);
+function gcheckForm() {
+  const l = gLetzter();
+  openForm({ title: '🩹 Wie geht’s dir diese Woche?', saveLabel: 'Speichern', obj: { ...(l?.w || {}), energie: l?.energie ?? '1', notiz: '' }, fields: [
+    { t: 'html', html: '<p class="mut">Ehrlich und schnell – dauert 20 Sekunden. In der Statistik siehst du später, ob Beschwerden mit der Arbeitsmenge zusammenhängen.</p>' },
+    ...GREG.map(([k, l]) => ({ k, l, t: 'select', o: GSKALA })), { k: 'energie', l: 'Energie / Erschöpfung', t: 'select', o: [['0', '🔋 fit'], ['1', '🙂 okay'], ['2', '😮‍💨 müde'], ['3', '🪫 platt']] }, { k: 'notiz', l: 'Notiz (optional)' }],
+    onSave: v => { const w = {}; for (const [k] of GREG) w[k] = Number(v[k] || 0); put('gcheck', { datum: today(), w, energie: Number(v.energie || 0), notiz: v.notiz || '' });
+      const s = Object.values(w).reduce((a, b) => a + b, 0), hi = GREG.filter(([k]) => w[k] >= 2).map(([, l]) => l);
+      toast(hi.length ? `Danke. ${hi.join(', ')} meldet sich – nimm die Grenzen diese Woche ernst 💚` : s ? 'Danke – fast im grünen Bereich 💚' : 'Super, alles im grünen Bereich 💚', 6000); } });
+}
+function gcheckStat(R) {
+  if (!feat('gcheck')) return '';
+  const C = live('gcheck').sort(byDate); if (!C.length) return `<div class="mut" style="margin-top:8px">🩹 Noch kein Gesundheits-Check. <a data-a="gcheck" style="color:var(--pri);font-weight:600">Jetzt machen</a> – ab ein paar Wochen siehst du hier, ob Beschwerden mit der Arbeitsmenge zusammenhängen.</div>`;
+  const wk = d => addDays(d, 1 - wd(d)), beh = {}; for (const t of R.tage) beh[wk(t.d)] = (beh[wk(t.d)] || 0) + t.n;
+  const rows = C.slice(-12).map(c => { const s = Object.values(c.w || {}).reduce((a, b) => a + b, 0), vorw = addDays(wk(c.datum), -7); return { c, s, n: (beh[vorw] || 0) + (beh[wk(c.datum)] || 0) }; });
+  const maxS = 18, letzte = rows[rows.length - 1].c, reg = GREG.filter(([k]) => (letzte.w?.[k] || 0) >= 2).map(([, l]) => l);
+  let korr = ''; const mit = rows.filter(r => r.n), med = mit.map(r => r.n).sort((a, b) => a - b)[Math.floor(mit.length / 2)];
+  if (mit.length >= 4) { const hi = mit.filter(r => r.n > med), lo = mit.filter(r => r.n <= med), av = a => a.reduce((s, r) => s + r.s, 0) / (a.length || 1);
+    if (hi.length && lo.length) korr = av(hi) - av(lo) >= 1 ? `In vollen Wochen (über ${med} Behandlungen in 2 Wochen) meldest du im Schnitt <b>${nf(av(hi) - av(lo))} Punkte mehr</b> Beschwerden – deine Grenze liegt vermutlich darunter.` : 'Bisher kein deutlicher Zusammenhang zwischen Arbeitsmenge und Beschwerden erkennbar.'; }
+  return `<div style="margin-top:10px"><b>🩹 Gesundheits-Check</b> <span class="mut">· zuletzt ${de(letzte.datum)}${gFaellig() ? ' · <a data-a="gcheck" style="color:var(--pri);font-weight:600">neu ausfüllen</a>' : ''}</span>
+    <div class="sbars gbars" style="height:110px">${rows.map(r => `<div class="sbar" title="${de(r.c.datum)}: Beschwerden ${r.s}, Behandlungen ${r.n}"><span class="sv">${r.s}</span><div class="sstack" style="height:${Math.max(4, Math.round(r.s / maxS * 100))}%"><i style="flex:1;background:${r.s >= 6 ? '#b91c1c' : r.s >= 3 ? '#d97706' : '#16a34a'}"></i></div><span class="sl">${de(r.c.datum).slice(0, 5)}</span></div>`).join('')}</div>
+    ${reg.length ? `<div style="margin-top:4px">Aktuell spürbar: <b>${reg.map(esc).join(', ')}</b></div>` : ''}${korr ? `<div class="mut" style="margin-top:4px">${korr}</div>` : ''}</div>`;
+}
+
+/* ---------- 🔧 Daten-Check ---------- */
+function datenCheck() {
+  const td = today(), act = live('patienten').filter(p => p.status === 'aktiv'), ok = new Set(live('rezepte').map(r => r.id)), out = [];
+  const add = (t, lvl, items) => { if (items.length) out.push({ t, lvl, items }); };
+  add('Aktive Patienten ohne Rezept', 'bad', act.filter(p => !currentRezept(p)).map(p => ({ p })));
+  add('Aktive Patienten ohne Tourplatz', 'warn', act.filter(p => !(p.bloecke || []).length).map(p => ({ p })));
+  const ohne = {}; for (const v of live('besuche').filter(v => v.status === 'da' && !v.hist && (!v.rezeptId || !ok.has(v.rezeptId)))) (ohne[v.patientId] ||= []).push(v.datum);
+  add('Behandlungen ohne Rezept-Zuordnung', 'bad', Object.entries(ohne).map(([pid, ds]) => ({ p: byId('patienten', pid), txt: `${ds.length}× (${ds.sort().slice(-3).map(d => de(d)).join(', ')})` })).filter(x => x.p));
+  add('Rezepte abgelaufen, aber noch offen', 'warn', live('rezepte').filter(r => r.status !== 'abgeschlossen').map(r => ({ r, ri: rezeptInfo(r) })).filter(x => x.ri.gueltigBis && x.ri.gueltigBis < td && x.ri.rest > 0).map(x => ({ p: byId('patienten', x.r.patientId), txt: `${rzKurz(x.r)} – gültig bis ${de(x.ri.gueltigBis)}` })).filter(x => x.p));
+  add('Fertige Kassenrezepte seit über 14 Tagen nicht abgegeben', 'warn', abgabeOffen().filter(r => diffDays(rezeptInfo(r).last || r.datum, td) > 14).map(r => ({ p: byId('patienten', r.patientId), txt: rzKurz(r) })).filter(x => x.p));
+  add('Rezepte ohne Arzt', 'warn', live('rezepte').filter(r => r.status !== 'abgeschlossen' && !r.arztId && !byId('patienten', r.patientId)?.arztId).map(r => ({ p: byId('patienten', r.patientId), txt: rzKurz(r) })).filter(x => x.p));
+  const seen = {}; for (const p of live('patienten')) { const k = `${(p.name || '').trim().toLowerCase()}|${(p.vorname || '').trim().toLowerCase()}`; if (k !== '|') (seen[k] ||= []).push(p); }
+  add('Möglicherweise doppelte Patienten', 'warn', Object.values(seen).filter(a => a.length > 1).flat().map(p => ({ p, txt: `${p.status}${p.geb ? ' · geb. ' + de(p.geb) : ''}` })));
+  add('Aktive Patienten ohne Geburtsdatum (für Berichte/Fax)', 'info', act.filter(p => !p.geb).map(p => ({ p })));
+  add('Privatrechnungen über 60 Tage offen', 'bad', live('rechnungen').filter(r => r.status !== 'bezahlt' && r.datum && diffDays(r.datum, td) > 60).map(r => ({ p: byId('patienten', r.patientId), txt: `${r.nr} · ${eur(r.summe)} € vom ${de(r.datum)}` })).filter(x => x.p));
+  return out;
+}
+function datencheckHTML() {
+  const D = datenCheck(), n = D.reduce((s, x) => s + x.items.length, 0);
+  return `<div class="row" style="margin-bottom:10px">${backBtn()}<h2 class="grow" style="margin:0">🔧 Daten-Check</h2></div>
+  ${n ? `<div class="card mut">${n} Hinweis(e). Antippen öffnet den Patienten.</div>` : '<div class="card" style="background:var(--okbg);border-color:transparent">✅ Alles sauber – keine Unstimmigkeiten gefunden.</div>'}
+  ${D.map(g => `<div class="card"><h3 style="margin:0 0 6px">${g.lvl === 'bad' ? '🔴' : g.lvl === 'warn' ? '🟡' : 'ℹ️'} ${esc(g.t)} · ${g.items.length}</h3>${g.items.map(x => `<div class="li" data-a="openp" data-id="${x.p.id}" style="cursor:pointer"><div class="grow">${pLabel(x.p)}${x.txt ? `<br><span class="mut">${esc(x.txt)}</span>` : ''}</div><span class="mut">›</span></div>`).join('')}</div>`).join('')}`;
+}
+
+/* ---------- ❓ Hilfe ---------- */
+const HILFE = [
+  ['📋 Heute & Tour', 'Oben der Tages-Buddy mit allem, woran du denken musst, darunter die Belastungs-Ampel. Patienten mit ✓ (behandelt), Absage oder Ausfall abhaken. „↕ Reihenfolge“ sortiert die Tour; die Reihenfolge gilt für alle gleichen Wochentage. 📌 Hinweise pro Tag legst du in der Patientenakte an.'],
+  ['📷 Rezept erfassen', 'In der Patientenakte 📷 antippen und das Rezept fotografieren – die KI liest es (Name vorher geschwärzt). Im Prüffenster kontrollieren. Fristen (Beginn 28/14 Tage, Gültigkeit 3/6 Monate, Blanko 16 Wochen) und Pausen über 14 Tage überwacht die App.'],
+  ['📠 Folgerezept & Fax', 'Büro › „Fax an Arzt“: Patienten auswählen, Bericht anhängen, über FRITZ!Box/Fritten&Fax senden und „als gefaxt vermerken“. „📋 Liste fürs Heim / PDL“ zeigt, wer bald ein neues Rezept braucht.'],
+  ['📄 Therapiebericht', 'Büro › Neuer Therapiebericht. Bausteine (⚡/+) antippen oder 🎤 einsprechen – die KI sortiert es in die Abschnitte. Messwerte aus der Verlaufsmessung erscheinen als ⚡-Vorschlag.'],
+  ['📊 Abgabe & Geld', 'Fertige Kassenrezepte mit 📤 abgeben. Büro › GKV-Monatsabschluss zeigt Umsatz und deinen Anteil. 💶 Privatrechnungen aus der Rezeptkarte, 🔔 Erinnerung bei offenen Rechnungen.'],
+  ['📈 Statistik', 'Büro › Statistik: Monate, Einrichtungen, Auszahlungen (erwartet/tatsächlich), Privat vs. Kasse, Prognose, Gesundheit. ⚙️ Annahmen für Arbeitszeiten und Preise.'],
+  ['🩺 Befund & Plan', 'In der Patientenakte oder im Büro: Schmerzorte am Männchen antippen, Anamnese einsprechen, KI-Auswertung. Tests, Maßnahmen, Übungen abhaken und als Übungsblatt per WhatsApp teilen.'],
+  ['🏖 Urlaub', 'Mehr › Urlaub & Abwesenheit: Zeitraum eintragen. Die Tour ist dann leer, Pausen bekommen automatisch F bzw. K, und die App zeigt, welche Rezepte du vorher noch versorgen musst.'],
+  ['🚗 Fahrtenbuch & 🧾 Ausgaben', 'Mehr › Fahrtenbuch: einmal die km zwischen den Einrichtungen eintragen – die App rechnet das Jahr. Mehr › Ausgaben: Belege abfotografieren, CSV für den Steuerberater.'],
+  ['☁️ Sync & Sicherheit', 'Die Daten liegen verschlüsselt auf deinem Gerät und als verschlüsselte Datei in deinem Google Drive (☁️ oben). Notfall-Schlüssel gut aufbewahren. Updates: neue index.html auf GitHub hochladen – die Daten bleiben.'],
+  ['⚙️ Funktionen', 'Mehr › Funktionen ein/aus: alles, was du nicht brauchst, ausblenden.']];
+function hilfeHTML() {
+  return `<div class="row" style="margin-bottom:10px">${backBtn()}<h2 class="grow" style="margin:0">❓ Hilfe & Anleitung</h2></div>
+  ${HILFE.map(([t, x]) => `<details class="card"><summary><b>${t}</b></summary><p style="margin:8px 0 0">${esc(x)}</p></details>`).join('')}
+  <p class="mut" style="text-align:center">App-Version ${APP_VERSION}</p>`;
 }
 
 /* ---------- 📁 Dokumente & Vorlagen ---------- */
@@ -2150,6 +2586,36 @@ Ein Ausfallhonorar ist keine Behandlungsleistung und wird von privaten Krankenve
 
 {ort}, {datum}
 ___ Unterschrift Patient/in bzw. Vertreter/in | {name}` },
+  abwesenheit: { titel: 'Info: Abwesenheit / Urlaub', info: 'Zettel fürs Heim mit Zeitraum und Hinweis auf Folgeverordnungen', einr: true, abw: true, text: `# Information: Abwesenheit
+## {einrichtung}
+Sehr geehrte Damen und Herren,
+
+vom **{abwVon}** bis einschließlich **{abwBis}** bin ich {abwText}nicht im Haus. Ab **{abwZurueck}** finden die Behandlungen wieder wie gewohnt statt.
+
+Die Behandlungspause wird auf den Verordnungen vermerkt. Bitte denken Sie daran, Folgeverordnungen für Bewohner, deren Rezept in dieser Zeit endet, rechtzeitig anzufordern – eine Liste gebe ich Ihnen gern mit.
+
+Bei dringenden Fragen erreichen Sie mich unter **{telefon}**.
+
+Vielen Dank und viele Grüße
+{name}` },
+  privatinfo: { titel: 'Info für Angehörige: Weiter als Selbstzahler', info: 'Wenn das Kassenrezept endet – Physio ohne Rezept, mit Preisen', text: `# Physiotherapie – auch ohne Rezept
+## Information für Angehörige · {praxis}
+Das Kassenrezept für die Physiotherapie ist abgeschlossen. Wenn Sie möchten, dass die Behandlung trotzdem weitergeht – zum Beispiel, um Beweglichkeit, Kraft und Sicherheit beim Gehen zu erhalten –, ist das als **Selbstzahler-Behandlung** möglich.
+
+### So funktioniert es
+- Gleiche Behandlung wie bisher: aktive Physiotherapie, Gangschule und Sturzprophylaxe – direkt vor Ort
+- Feste Termine im Rahmen meiner Tour, z. B. 1× pro Woche
+- Abrechnung bequem per Monatsrechnung, jederzeit beendbar, keine Mindestlaufzeit
+
+### Kosten pro Termin (inkl. Hausbesuch)
+- In der Einrichtung: **{preisHeim} €**
+- Zu Hause: **{preisHaus} €**
+
+Je nach Tarif übernimmt eine private Zusatzversicherung einen Teil der Kosten – fragen Sie gern dort nach. Ein neues Kassenrezept kann jederzeit wieder eingelöst werden.
+
+Ich freue mich, wenn ich weiter helfen darf. Rufen Sie mich einfach an: **{telefon}**
+
+{name} · Physiotherapeut & sektoraler Heilpraktiker` },
   datenschutz: { titel: 'Datenschutzinformation (Art. 13 DSGVO)', info: 'Für deine Privat-, HP- und Selbstzahler-Patienten', text: `# Datenschutzinformation für Patientinnen und Patienten
 ## nach Art. 13 Datenschutz-Grundverordnung (DSGVO)
 
@@ -2185,6 +2651,10 @@ function docFill(id, o = {}) {
   const v = { name: st.name || '', praxis: st.praxis || st.name || '', telefon: st.tel || '', email: st.mail ? ' · E-Mail ' + st.mail : '', adresse: [st.strasse, st.plzort].filter(Boolean).join(', '),
     datum: de(today(), 1), ort: (st.plzort || '').replace(/^\d+\s*/, '') || '________', einrichtung: e?.name || '________',
     kapazitaet: e?.kapazitaet ? String(e.kapazitaet) : '[   ]', tage: tage.length ? tage.join(tage.length > 2 ? ', ' : ' und ') : 'nach Absprache', ausfall: st.ausfallEur ? eur(st.ausfallEur) : '[   ]' };
+  const ab = abwListe().find(a => a.id === o.abwId) || abwListe().find(a => a.bis >= today());
+  if (ab) { let z = addDays(ab.bis, 1); const tg = new Set(live('bloecke').filter(b => !e || b.einrichtungId === e.id).map(b => b.tag)); for (let i = 0; i < 14 && tg.size && !tg.has(wd(z)); i++) z = addDays(z, 1);
+    Object.assign(v, { abwVon: de(ab.von, 1), abwBis: de(ab.bis, 1), abwZurueck: `${WTAG[parseISO(z).getDay()]}, ${de(z, 1)}`, abwText: { urlaub: 'im Urlaub und ', krank: 'krankheitsbedingt ', fortbildung: 'auf Fortbildung und ' }[ab.art] || '' }); }
+  const pp = privatPreise(); v.preisHeim = eur(pp.heim); v.preisHaus = eur(pp.haus);
   return docText(id).replace(/\{(\w+)\}/g, (m, k) => k in v ? v[k] : m);
 }
 function mdSegs(s) { // **fett**, *kursiv*
@@ -2192,12 +2662,12 @@ function mdSegs(s) { // **fett**, *kursiv*
   for (const part of s.split(/(\*\*|\*)/)) { if (part === '**') { b ^= 1; continue; } if (part === '*') { i ^= 1; continue; } if (part) out.push({ t: part, b: !!b, i: !!i }); }
   return out;
 }
-function renderDoc(id, o, dpi) {
+function renderDoc(id, o, dpi, raw) {
   const st = DB.settings, L = 22, R = 188, B = 282, pages = []; let pg = newPage(dpi), x = pg.x, y = 36;
   docHead(x, st, L);
   const brk = h => { if (y + h > B) { pages.push(pg.c); pg = newPage(dpi); x = pg.x; y = 20; } };
   const para = (segs, pt, ind = 0, lhf = 1.42) => { const lh = pt * PT * lhf; for (const ln of wrapRich(x, segs, R - L - ind, pt)) { ln.forEach(w => { if (/^[,.;:!?)“]/.test(w.t)) w.sp = false; }); brk(lh); drawLines(x, [ln], L + ind, y, pt, lh); y += lh; } };
-  for (const raw of docFill(id, o).split('\n')) {
+  for (const raw of (arguments[3] ?? docFill(id, o)).split('\n')) {
     const s = raw.trimEnd();
     if (s.startsWith('# ')) { setF(x, 15, { b: 1 }); x.textAlign = 'center'; x.fillText(s.slice(2), 105, y + 4); x.textAlign = 'left'; y += 10; }
     else if (s.startsWith('## ')) { setF(x, 11, { i: 1 }); x.textAlign = 'center'; x.fillText(s.slice(3), 105, y); x.textAlign = 'left'; y += 9; }
@@ -2222,6 +2692,7 @@ function docsHTML() {
   return `<div class="row" style="margin-bottom:10px"><button class="btn sm" data-a="docback">← Zurück</button><h2 class="grow" style="margin:0">${esc(d.titel)}</h2></div>
     ${d.einr ? `<div class="card"><label class="f"><span>Für Einrichtung</span><select data-ch="docein">${heime.map(h => `<option value="${h.id}"${h.id === S.doc.eid ? ' selected' : ''}>${esc(h.name)}</option>`).join('')}</select></label>
       <div class="row" style="align-items:center"><span class="grow">Kapazität: <b>${e?.kapazitaet ? e.kapazitaet + ' Bewohner pro Tag' : 'noch nicht festgelegt'}</b></span><button class="btn sm" data-a="dockap">✎ Kapazität</button></div></div>` : ''}
+    ${sel === 'abwesenheit' ? `<div class="card"><label class="f"><span>Abwesenheit</span><select data-ch="docabw">${abwListe().filter(a => a.bis >= today()).map(a => `<option value="${a.id}"${a.id === S.doc.abwId ? ' selected' : ''}>${de(a.von)} – ${de(a.bis)} · ${ABW_ART[a.art]?.[1] || ''}</option>`).join('') || '<option>– erst unter Mehr › Urlaub eintragen –</option>'}</select></label></div>` : ''}
     ${sel === 'ausfall' ? `<div class="card row" style="align-items:center"><span class="grow">Ausfallhonorar: <b>${DB.settings.ausfallEur ? eur(DB.settings.ausfallEur) + ' €' : 'noch nicht festgelegt'}</b></span><button class="btn sm" data-a="docausfall">✎ Betrag</button></div>` : ''}
     <div class="actions" style="position:static"><button class="btn pri grow" data-a="docpdf">📄 PDF</button><button class="btn" data-a="docprint">🖨 Drucken</button><button class="btn" data-a="docedit">✎ Text</button>${DB.settings.docs?.[sel] != null ? '<button class="btn" data-a="docreset">↺ Original</button>' : ''}</div>
     ${imgs}`;
@@ -2235,7 +2706,7 @@ const G_TIPPS = ['Transfers nur mit Pflegekraft oder Hilfsmittel (Gleitmatte, Au
 function geplantAm(tag, d) { const m = new Map(); for (const b of live('bloecke').filter(b => b.tag === tag)) for (const p of blockPatients(b)) if (!d || !openUb(p.id, d)) m.set(p.id, p); return [...m.values()]; }
 function gLevel(n, s, G) { return n > G.maxTag || s > G.maxSchwer ? 'bad' : n >= G.maxTag * 0.92 || s === G.maxSchwer ? 'warn' : 'ok'; }
 function belastungHeute(d, blocks) {
-  if (!blocks.length) return '';
+  if (!blocks.length || !feat('ampel')) return '';
   const G = gSet(), ps = geplantAm(wd(d), d).filter(p => !p.iso), n = ps.length, sw = ps.filter(p => p.belastung), lv = gLevel(n, sw.length, G);
   const tipp = G_TIPPS[parseISO(d).getDate() % G_TIPPS.length];
   const msg = lv === 'bad' ? `Über deiner Grenze${n > G.maxTag ? ` (${G.maxTag} Patienten)` : ''}${sw.length > G.maxSchwer ? ` – ${sw.length} schwere statt max. ${G.maxSchwer}` : ''}. Keine Neuaufnahmen an diesem Tag – Warteliste.` : lv === 'warn' ? 'Fast an deiner Grenze – heute niemanden zusätzlich einschieben.' : 'Im grünen Bereich.';
@@ -2243,6 +2714,7 @@ function belastungHeute(d, blocks) {
     ${sw.length ? `<br><span class="mut">Schwer: ${sw.map(p => esc(p.kuerzel)).join(', ')}</span>` : ''}<div class="mut" style="margin-top:4px">💡 ${esc(tipp)}</div></div><button class="btn sm" data-a="gesundset">⚙️</button></div></div>`;
 }
 function aufnahmeWarnung(p) {
+  if (!feat('ampel')) return '';
   const G = gSet(), out = [], e = byId('einrichtungen', p.einrichtungId);
   for (const tag of [...new Set(live('bloecke').filter(b => (p.bloecke || []).includes(b.id)).map(b => b.tag))]) {
     const ps = geplantAm(tag), n = ps.length, s = ps.filter(x => x.belastung).length;
@@ -2269,6 +2741,7 @@ function gesundCard(R) {
       <div class="tile"><span class="mut">Wochen über Grenze</span><b>${zuviel} von ${W.length}</b><span class="mut">${G.maxWoche} Beh. oder ${G.maxStdWoche} Std.</span></div>
       <div class="tile"><span class="mut">Letzte 4 Wochen</span><b>Ø ${Math.round(avg4)} Beh./Woche</b><span class="mut">${avg4 > G.maxWoche ? 'über deiner Grenze' : 'im Rahmen'}</span></div></div>
     <div class="mut">Vollste Wochen: ${top.map(w => `KW ${w.k.slice(5)} (ab ${de(w.von)}): <b>${w.n}</b> Beh., ca. ${Math.round(w.h)} Std.`).join(' · ')}</div>
+    ${gcheckStat(R)}
     <p class="mut" style="margin:8px 0 0">Schwere Patienten markierst du im Patientenformular unter „Körperliche Belastung“. Neuaufnahmen über deiner Grenze lösen eine Warnung aus – dann lieber „Warteliste“.</p></div>`;
 }
 
@@ -2330,7 +2803,7 @@ function stRechne() {
   // Werte je Behandlung
   const hAb = ab.filter(x => !x.app), gkvBE = hAb.length ? hAb.reduce((s, x) => s + x.anteil, 0) / hAb.reduce((s, x) => s + x.n, 0) : 27;
   const re = H?.privat?.rechnungen || [], privatU = r2(re.reduce((s, x) => s + x, 0));
-  const kosten = (H?.kosten || []).reduce((s, k) => s + k[1], 0), kq = privatU ? kosten / privatU : 0;
+  const kosten = (H?.kosten || []).reduce((s, k) => s + k[1], 0) + (feat('ausgaben') ? ausAppSumme('2026', H?.stand) : 0), kq = privatU ? kosten / privatU : 0;
   const privatNetBE = Number(st.privatBE) * (1 - kq);
   const nGes = tage.reduce((s, t) => s + t.n, 0), full = months.filter(x => x.m < today().slice(0, 7)), base = full.length ? full : months, beJahr = base.reduce((s, x) => s + x.n, 0) / (base.length || 1) * 12;
   const qPriv = beJahr ? Math.min(.9, (privatU / Number(st.privatBE)) / beJahr) : 0;
@@ -2378,7 +2851,8 @@ function statistikHTML() {
   const delta = Number(st.mehrPrivat) * Number(st.wochen) * (R.privatNetBE - R.gkvBE);
   const steig = 1 + Number(DB.settings.steigProz) / 100;
   const gkv27 = R.beJahr * (1 - R.qPriv) * R.gkvBE * steig, priv27 = R.privatU - R.kosten;
-  return head + `
+  const impTop = stHist() ? '' : `<div class="card" style="background:var(--warnbg);border-color:transparent"><b>📥 Historie noch nicht eingelesen</b><div class="mut" style="margin:4px 0 8px;color:var(--ink)">Bisher siehst du nur, was in der App abgehakt wurde. Mit der Datei <b>statistik_2026.json</b> kommen März–November (Tagesbögen, Abgaben, Auszahlungen, Rechnungen) dazu.</div>${imp.replace('btn sm', 'btn pri')}</div>`;
+  return head + impTop + `
   <div class="card"><h3>Jahr 2026 auf einen Blick</h3><div class="tiles">
     ${tile('Behandlungen', R.nGes.toLocaleString('de-DE'), `${R.tage.length} Arbeitstage · ${R.months.length} Monate`)}
     ${tile('Anstellung brutto', eur0(R.anst) + ' €', `ausgezahlt ${eur0(R.istY)} € + offen ${eur0(R.offY)} €`)}
@@ -2386,6 +2860,7 @@ function statistikHTML() {
     ${tile('Zusammen', eur0(R.anst + R.gewinn) + ' €', 'vor Steuern & Sozialabgaben')}
     ${tile('Wert je Stunde*', eur0(R.wertGes / (R.hGes || 1)) + ' €', `${eur0(R.hGes)} Std. ${Number(st.bueroWoche) ? 'inkl. Büro' : 'Tour, ohne Büro'}`)}
     ${tile('Behandlungen je Stunde', (R.nGes / (R.hGes || 1)).toLocaleString('de-DE', { maximumFractionDigits: 1 }), 'inkl. Fahrten')}</div></div>
+  ${(() => { const P = monatsPrognose(R); return `<div class="card"><h3>📅 Prognose ${ymLabel(P.ym)}</h3><div class="tiles"><div class="tile"><span class="mut">Bisher behandelt</span><b>${P.da}</b></div><div class="tile"><span class="mut">Noch geplant (${P.tage} Tourtage)</span><b>≈ ${P.plan}</b><span class="mut">${Math.round((1 - P.quote) * 100)} % Absagen eingerechnet</span></div><div class="tile"><span class="mut">Monat gesamt</span><b>≈ ${P.erw}</b><span class="mut">Wert ca. ${eur0(P.wert)} €</span></div></div><p class="mut" style="margin:6px 0 0">Was davon abgegeben wird, kommt ca. Ende ${ymLabel(P.aus)} aufs Konto. Urlaubstage sind abgezogen.</p></div>`; })()}
   <div class="card"><h3>Behandlungen pro Monat</h3>${bars}</div>
   <div class="card"><h3>Monate</h3>${monT}<p class="mut" style="margin:6px 0 0">* Wert = Behandlungen × ${eur(R.wertBE)} € (Kasse ${eur(R.gkvBE)} € dein Anteil · Privat ${eur(R.privatNetBE)} € nach Kosten · Privatanteil ca. ${Math.round(R.qPriv * 100)} %). Stunden: von zu Hause los bis zurück – ruhige Tage früher, volle Tage später (⚙️ Annahmen).</p></div>
   <div class="card"><h3>Einrichtungen</h3>${einrT}</div>
@@ -2409,10 +2884,11 @@ function statistikHTML() {
   <div class="card"><h3>Kosten & Rentenversicherung</h3>
     <table class="vl">${(R.H?.kosten || []).map(k => `<tr><td>${esc(k[0])}</td><td style="text-align:right">${eur(k[1])} €</td></tr>`).join('')}<tr><td><b>Betriebsausgaben 2026</b></td><td style="text-align:right"><b>${eur(R.kosten)} €</b></td></tr></table>
     <p style="margin:10px 0 0">Beitragsbemessungsgrenze ${eur0(st.bbg)} € − Anstellung ca. ${eur0(R.anst)} € = Spielraum <b>${eur0(R.drvRaum)} €</b>. Beitrag darauf ca. <b>${eur0(R.drvSoll)} €</b> (${eur(st.drvProz)} %), gezahlt ca. <b>${eur0(R.drvIst)} €</b> (${eur0(st.drvMonat)} €/Monat)${R.drvIst - R.drvSoll > 100 ? ` → möglicherweise <b style="color:var(--pri)">${eur0(R.drvIst - R.drvSoll)} € zu viel</b>. Bitte mit der DRV klären.` : '.'}</p></div>
-  <div class="row" style="margin:4px 0 16px">${imp}</div>`;
+  <div class="row" style="margin:4px 0 16px;gap:6px;flex-wrap:wrap">${imp}${feat('fahrten') ? '<button class="btn sm" data-a="sub" data-k="fahrten">🚗 Fahrtenbuch</button>' : ''}${feat('ausgaben') ? '<button class="btn sm" data-a="sub" data-k="ausgaben">🧾 Ausgaben</button>' : ''}</div>`;
 }
 
 const SUB = {
+  feat: () => featHTML(), urlaub: () => urlaubHTML(), fahrten: () => fahrtenHTML(), ausgaben: () => ausgabenHTML(), datencheck: () => datencheckHTML(), hilfe: () => hilfeHTML(),
   sync: () => `<div class="row" style="margin-bottom:10px">${backBtn()}<h2 class="grow" style="margin:0">Sync & Sicherung</h2></div>
     <div class="card"><h3>☁️ Automatisch über Google Drive</h3>
       ${DB.settings.gClientId ? `<p class="mut">${VAULT.lastDrive ? `Letzter Abgleich auf diesem Gerät: <b>${new Date(VAULT.lastDrive).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })}</b>` : 'Auf diesem Gerät noch nicht verbunden.'}<br>Abgleich beim Entsperren, über ☁️ oben, und solange angemeldet automatisch nach Änderungen. Die Datei <b>${GFILE}</b> in deinem Drive ist verschlüsselt.</p>
@@ -2594,9 +3070,11 @@ const A = {
       else {
         const ri0 = rezeptInfo(r, dt);
         if ((p.kostentraeger || 'GKV') === 'GKV' && !r.blanko && ri0.last && ri0.last < dt && diffDays(ri0.last, dt) > 14 && !r.pausen?.[ri0.last]) {
-          const ub = ubIn(p.id, ri0.last, dt), k = askPause(r, ri0.last, dt, ub?.typ === 'kh' ? 'K' : '');
+          const ac = abwCode(ri0.last, dt);
+          if (ac) { put('rezepte', { ...r, pausen: { ...(r.pausen || {}), [ri0.last]: ac } }); toast(`Pause wegen deiner Abwesenheit – Vermerk „${ac}“ gesetzt`, 4000); }
+          else { const ub = ubIn(p.id, ri0.last, dt), k = askPause(r, ri0.last, dt, ub?.typ === 'kh' ? 'K' : '');
           if (k === null) return;
-          if (!k && !confirm('Ohne gültigen Vermerk (K/F/T) quittieren? Die Kasse kann das Rezept dann beanstanden.')) return;
+          if (!k && !confirm('Ohne gültigen Vermerk (K/F/T) quittieren? Die Kasse kann das Rezept dann beanstanden.')) return; }
         }
         const f = rezeptFehler(byId('rezepte', r.id), dt); if (f && !confirm(`⚠ ${f}\n\nTrotzdem quittieren?`)) return;
       }
@@ -2729,6 +3207,37 @@ const A = {
     { k: 'provision', l: 'Dein Anteil am Netto der Praxis (%)', t: 'number' }, { k: 'auszahlungMonate', l: 'Auszahlung nach … Monaten', t: 'number' }, { k: 'opticaProz', l: 'Optica-Gebühr (% vom Kassenanteil)', t: 'number' },
     { k: 'zzFixAlt', l: 'Zuzahlung je Verordnung bisher (€)', t: 'number' }, { k: 'zzAb', l: 'Neue Zuzahlung für Verordnungen ab', t: 'date' }, { k: 'zzFixNeu', l: 'Zuzahlung je Verordnung neu (€)', t: 'number' }],
     onSave: v => setSettings(v) }),
+  abwneu: () => abwForm(null),
+  abwedit: d => abwForm(abwListe().find(a => a.id === d.id)),
+  abwinfo: d => { S.doc = { id: 'abwesenheit', abwId: d.id }; openView({ type: 'docs' }); },
+  fbcsv: () => { const F = fbDaten(), rows = [['Datum', 'Wochentag', 'Route', 'km'], ...F.tage.map(t => { const x = fbRoute(t); return [de(t.d, 1), WTAG[parseISO(t.d).getDay()], x.r.map(k => FB_NAME[k] || k).join(' - ') + ((t.e.hb || 0) > 0 ? ' (+ Hausbesuche)' : ''), String(x.km).replace('.', ',')]; })];
+    dl(new Blob(['\ufeff' + rows.map(r => r.join(';')).join('\n')], { type: 'text/csv' }), `Fahrtenbuch_${stamp()}.csv`); },
+  fbpdf: async () => { const F = fbDaten(), sum = F.mon.reduce((s, x) => s + x.km, 0); await deliverPdf(renderDoc(null, {}, 200, [`# Fahrten ${F.mon[0]?.m.slice(0, 4) || ''}`, `## ${DB.settings.name || ''} · mobile Physiotherapie · Stand ${de(today(), 1)}`, '', ...F.mon.map(x => `- **${ymLabel(x.m)}:** ${x.tage} Tourtage · ${eur0(x.km)} km · ${eur(x.km * 0.3)} €`), '', `**Gesamt: ${F.tage.length} Tage · ${eur0(sum)} km · ${eur(sum * 0.3)} € (0,30 €/km)**`, '', '### Strecken (einfach)', ...F.paare.map(([k]) => `- ${k.split('|').map(x => FB_NAME[x] || x).join(' ↔ ')}: ${nf(kmGet(...k.split('|')))} km`), `- Umweg an Tagen mit Einzelhausbesuchen: ${nf(DB.settings.kmHb || 0)} km`, '', '*Tagesliste siehe CSV.*'].join('\n')), `Fahrten_${stamp()}.pdf`, false); },
+  messneu: d => messForm(d.id, null),
+  messliste: d => { const ms = (mGruppen(d.id)[d.k] || []).slice().reverse(); openForm({ title: mName(ms[0]), saveLabel: '+ Neue Messung', obj: {}, fields: [{ t: 'html', html: ms.map(m => `<div class="li" data-a="messedit" data-id="${m.id}" style="cursor:pointer"><div class="grow">${de(m.datum, 1)}${m.notiz ? ` <span class="mut">· ${esc(m.notiz)}</span>` : ''}</div><b>${nf(m.wert)} ${esc(mEinh(m))}</b></div>`).join('') }], onSave: () => { setTimeout(() => messForm(d.id, null), 0); } }); },
+  messedit: d => { const m = byId('messungen', d.id); S.modal = null; messForm(m.patientId, m); },
+  ausneu: () => ausForm(null), ausfoto: () => ausFoto(), ausedit: d => ausForm(byId('ausgaben', d.id)),
+  auscsv: () => { const y = S.ausJahr || today().slice(0, 4), L = live('ausgaben').filter(a => (a.datum || '').startsWith(y)).sort(byDate);
+    const rows = [['Datum', 'Beschreibung', 'Kategorie', 'Betrag brutto', 'betriebl. %', 'Betrag betrieblich'], ...L.map(a => { const pz = a.prozent === '' || a.prozent == null ? 100 : Number(a.prozent); return [de(a.datum, 1), a.text || '', a.kat || '', eur(a.betrag), pz, eur(Number(a.betrag) * pz / 100)]; })];
+    dl(new Blob(['\ufeff' + rows.map(r => r.map(x => `"${String(x).replace(/"/g, '""')}"`).join(';')).join('\n')], { type: 'text/csv' }), `Ausgaben_${y}.csv`); },
+  privinfo: d => { const p = byId('patienten', d.id); S.doc = { id: 'privatinfo', eid: p?.einrichtungId }; openView({ type: 'docs' }); },
+  privok: d => { const p = byId('patienten', d.id); put('patienten', { ...p, privatAngebot: today() }); render(); toast('✓ Vermerkt'); },
+  privnein: d => { const p = byId('patienten', d.id); put('patienten', { ...p, privatAngebot: 'nein' }); render(); },
+  remind: async d => { const rc = byId('rechnungen', d.id); put('rechnungen', { ...rc, erinnert: today() }); await deliverPdf(renderDoc(null, {}, 200, erinnerungMd(rc)), `Zahlungserinnerung_${rc.nr}.pdf`, true); render(); },
+  gcheck: () => gcheckForm(),
+  fallneu: d => fallOpen(null, d.id || ''),
+  fallopen: d => fallOpen(d.id),
+  fallsave: () => { S.fall.text = document.getElementById('fdik')?.value ?? S.fall.text; fallSave(); render(); },
+  falldel: () => { if (!confirm('Diesen Befund wirklich löschen?')) return; del('faelle', S.fall.id); S.view = S.view.prev; render(false); },
+  fallki: () => fallKi(),
+  fallmehr: d => fallMehr(d.g),
+  fmic: () => fallMic(),
+  bodyt: d => { const o = new Set(S.fall.orte || []); o.has(d.r) ? o.delete(d.r) : o.add(d.r); S.fall.orte = [...o]; S.fall.text = document.getElementById('fdik')?.value ?? S.fall.text; render(); },
+  falleigene: () => openForm({ title: 'Eigene Übung', obj: {}, fields: [{ k: 'name', l: 'Name', req: true }, { k: 'anleitung', l: 'Anleitung für den Patienten', t: 'textarea' }, { k: 'dosierung', l: 'Dosierung (z. B. 3×10, täglich)' }],
+    onSave: v => { const f = S.fall; f.eigene = [...(f.eigene || []), v]; (f.sel ||= {})['e' + (f.eigene.length - 1)] = true; fallSave(true); } }),
+  fallblatt: async d => { if (!fallAuswahl().uebungen.length) return toast('Erst Übungen abhaken.'); fallSave(true); await deliverPdf(renderDoc(null, {}, 200, fallBlattMd()), `Uebungen_${(S.fall.fuer || 'Patient').replace(/[^\wäöüÄÖÜß]+/g, '_')}_${stamp()}.pdf`, !!d.s); },
+  falltext: async () => { if (!fallAuswahl().uebungen.length) return toast('Erst Übungen abhaken.'); const t = fallBlattText(); if (navigator.share) { try { await navigator.share({ text: t }); return; } catch (e) { if (e.name === 'AbortError') return; } } copyText(t, 'Text kopiert – in WhatsApp einfügen ✓'); },
+  fallplan: async () => { fallSave(true); await deliverPdf(renderDoc(null, {}, 200, fallPlanMd()), `Befund_${byId('patienten', S.fall.patientId)?.kuerzel || 'Fall'}_${stamp()}.pdf`, false); },
   dikmic: () => diktatMic(),
   dikki: d => { if (REC_AN) { REC_AN = false; REC?.stop(); } berichtKi(d.m); },
   dikundo: () => { if (!S.draft._vorKi) return; S.draft.felder = { ...S.draft._vorKi }; delete S.draft._vorKi; render(); toast('↶ Vorheriger Stand wiederhergestellt'); },
@@ -2921,6 +3430,7 @@ const IN = {
   q: el => { S.q = el.value; $('#plist').innerHTML = plistHTML(); },
   dset: el => { S.draft[el.dataset.k] = el.value; },
   dfeld: el => { S.draft.felder[el.dataset.k] = el.value; },
+  fset: el => { S.fall[el.dataset.k] = el.value; },
   faxw: el => { S.fax.sel[el.dataset.id].wunsch = el.value; },
   rset: el => { S.rdraft[el.dataset.k] = el.value; },
   rpos: el => { const ps = S.rdraft.pos[Number(el.dataset.i)]; ps[el.dataset.k] = el.type === 'number' ? Number(el.value) : el.value; const s = $('#resum'); if (s) s.textContent = eur(reSumme(S.rdraft)); },
@@ -2937,6 +3447,13 @@ const CH = {
   kischw: el => { setSettings({ kiSchwaerzen: el.checked }); toast(el.checked ? '⬛ Schwärzen an' : 'Schwärzen aus – Fotos gehen vollständig an die KI'); },
   faxset: el => { S.fax[el.dataset.k] = el.type === 'checkbox' ? el.checked : el.value; },
   faxp: el => { S.fax.sel[el.dataset.id][el.dataset.k] = el.checked; render(); },
+  feattog: el => { setSettings({ feat: { ...(DB.settings.feat || {}), [el.dataset.k]: el.checked } }); toast(el.checked ? 'Eingeschaltet' : 'Ausgeblendet'); },
+  kmset: el => { const v = el.value.replace(',', '.'); setSettings({ km: { ...(DB.settings.km || {}), [el.dataset.k]: v === '' ? '' : Number(v) } }); render(); },
+  kmhb: el => { setSettings({ kmHb: Number(el.value.replace(',', '.')) || 0 }); render(); },
+  ausjahr: el => { S.ausJahr = el.value; render(); },
+  docabw: el => { S.doc.abwId = el.value; render(); },
+  fsel: el => { (S.fall.sel ||= {})[el.dataset.k] = el.checked; el.closest('.kpick')?.classList.toggle('on', el.checked); fallSave(true); },
+  fset2: el => { S.fall[el.dataset.k] = el.value; },
   docein: el => { S.doc.eid = el.value; render(); },
   histimp: async el => { const f = el.files[0]; el.value = ''; if (!f) return;
     try { const H = JSON.parse(await f.text()); if (H.typ !== 'praxis-historie' || !Array.isArray(H.tage)) throw new Error('Das ist keine Historie-Datei.');
