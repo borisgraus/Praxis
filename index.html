@@ -73,6 +73,25 @@ label.cb input{width:20px;height:20px}
 .sheet{background:var(--bg);width:100%;max-width:640px;max-height:92vh;overflow:auto;border-radius:16px 16px 0 0;padding:14px}
 @media(min-width:700px){.modal{align-items:center}.sheet{border-radius:16px}}
 .actions{position:sticky;bottom:72px;background:var(--bg);padding:8px 0;display:flex;gap:8px;flex-wrap:wrap;z-index:3}
+.buddy{background:linear-gradient(135deg,#e6f4f2,#fef9e7);border-color:transparent}
+.buddy.zu{padding:10px 14px}
+.bplan{margin:8px 0 4px;font-size:15px}
+.bprog{height:8px;background:#fff;border-radius:6px;overflow:hidden;margin:6px 0 3px}.bprog i{display:block;height:100%;background:var(--pri);border-radius:6px}
+.bitems{margin-top:8px;display:flex;flex-direction:column;gap:6px}
+.bitem{display:flex;gap:8px;align-items:flex-start;background:rgba(255,255,255,.75);border-radius:10px;padding:7px 9px;font-size:14.5px}
+.bmot{margin-top:9px;font-size:14px}
+.bki{margin-top:9px;background:#fff;border-radius:12px;padding:10px 12px;font-size:15px;line-height:1.5;border-left:4px solid var(--pri)}
+.bspruch{margin-top:8px;font-size:14px;font-style:italic;color:var(--mut)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.tile{background:#f8fafc;border:1px solid var(--line);border-radius:12px;padding:8px 10px;display:flex;flex-direction:column;gap:2px;flex:1;min-width:110px}
+.tile b{font-size:19px;color:var(--ink)}.tile .mut{font-size:12px}
+.sbars{display:flex;align-items:flex-end;gap:6px;height:180px;padding-top:16px}
+.sbar{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;min-width:22px}
+.sstack{width:100%;display:flex;flex-direction:column-reverse;border-radius:6px 6px 0 0;overflow:hidden}
+.sstack i{display:block;width:100%}
+.sv{font-size:11px;color:var(--mut)}.sl{font-size:11px;margin-top:3px}
+.slegend{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px;font-size:12px;color:var(--mut)}
+.slegend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:middle}
 table.vl{width:100%;border-collapse:collapse;font-size:14px}
 table.vl td{border-bottom:1px solid var(--line);padding:6px 4px;vertical-align:top}
 .mx{overflow:auto;max-height:72vh;border:1px solid var(--line);border-radius:12px;background:#fff}
@@ -132,7 +151,7 @@ table.vl td{border-bottom:1px solid var(--line);padding:6px 4px;vertical-align:t
    Aufbau: Hilfsfunktionen → Verschlüsselung/Speicher → Datenmodell →
            Fachlogik (Rezepte, Tour) → Druck/Fax → Ansichten → Aktionen
    ========================================================================= */
-const APP_VERSION = '0.28.0';
+const APP_VERSION = '0.35.0';
 const SCHEMA = 2;
 
 /* ---------- Hilfsfunktionen ---------- */
@@ -212,7 +231,7 @@ function save() { setDirty(true); clearTimeout(saveT); saveT = setTimeout(async 
 async function flush() { if (saveT) { clearTimeout(saveT); saveT = null; await persist(); setDirty(false); } }
 
 /* ---------- Datenmodell ---------- */
-const COLS = ['einrichtungen', 'bloecke', 'aerzte', 'patienten', 'rezepte', 'besuche', 'unterbrechungen', 'berichte', 'bausteine', 'massnahmen', 'leistungen', 'rechnungen', 'merker'];
+const COLS = ['einrichtungen', 'bloecke', 'aerzte', 'patienten', 'rezepte', 'besuche', 'unterbrechungen', 'berichte', 'bausteine', 'massnahmen', 'leistungen', 'rechnungen', 'merker', 'statistik'];
 // Google-Client-ID ist kein Geheimnis (nur für https://borisgraus.github.io freigeschaltet)
 const SET_DEF = { gClientId: '434721981189-jidm5n1t972ci2usbcgks0c4k2ed7krd.apps.googleusercontent.com', auszahlungMonate: 2, provision: 65, opticaProz: 3, hpTitel: 'Sektoraler Heilpraktiker für Physiotherapie', steigAb: '2027-01-01', steigProz: 2.83, zzAb: '2027-01-01', zzFixAlt: 10, zzFixNeu: 15, reNext: 5327, zahlungsziel: 2,
   briefkopf: '', strasse: '', plzort: '',
@@ -424,6 +443,30 @@ function rezeptAbrechnung(r) { // tatsächlich behandelte Einheiten
   return { n: da.length, hmS: r2(hmS), hbS: r2(hbS), exS: r2(exS), exText, gesamt, zz, kasse: r2(gesamt - zz), befreit: !!p.zzBefreit, hbText: hb?.kurz || '' };
 }
 const reAdr = p => String(p?.reEmpf || '').split('\n').map(x => x.trim()).filter(Boolean).join(', ');
+/* ---------- Tageswerte: Umsatz, dein Anteil, Stunden, Stundenlohn (geschätzt nach Preisliste) ---------- */
+function besuchWert(v) {
+  const p = byId('patienten', v.patientId) || {}, r = byId('rezepte', v.rezeptId), st = DB.settings;
+  const hm = r ? leistungByKurz(r.heilmittel) : null, hbId = r?.hausbesuch ? (r.hbLeistung || defaultHb(p)) : null;
+  if ((p.kostentraeger || 'GKV') !== 'GKV') { // eigene Privat-/HP-Patienten: 100 % für dich
+    const ex = r ? rezeptExtras(r).filter(e => e.datum === v.datum && e.lid !== 'L-PD').reduce((s, e) => s + preisAm(e.lid, p, v.datum), 0) : 0;
+    const g = r2((hm ? preisAm(hm.id, p, v.datum) : 0) + (hbId ? preisAm(hbId, p, v.datum) : 0) + ex); return { g, anteil: g, privat: g };
+  }
+  let g = (hm ? gkvAm(hm, v.datum) : 0) + (hbId ? gkvAm(byId('leistungen', hbId), v.datum) : 0), zz = r2(g * 0.1);
+  if (r) for (const e of rezeptExtras(r)) if (e.datum === v.datum) { const pr = gkvAm(byId('leistungen', e.lid), e.datum); g += pr; if (e.zz) zz += r2(pr * 0.1); }
+  if (r && rezDa(r)[0]?.id === v.id) zz += r.datum >= st.zzAb ? Number(st.zzFixNeu) : Number(st.zzFixAlt);
+  if (p.zzBefreit) zz = 0; zz = Math.min(g, zz);
+  const netto = g - (g - zz) * Number(st.opticaProz) / 100;
+  return { g: r2(g), anteil: r2(netto * Number(st.provision) / 100), privat: 0 };
+}
+function tagWerte(d) {
+  const vs = ovVisits(d, d).filter(v => v.status === 'da'); let g = 0, anteil = 0, privat = 0;
+  const bl = new Set(), tg = wd(d);
+  for (const v of vs) { const w = besuchWert(v); g += w.g; anteil += w.anteil; privat += w.privat; const p = byId('patienten', v.patientId); live('bloecke').filter(b => b.tag === tg && (p?.bloecke || []).includes(b.id)).forEach(b => bl.add(b)); }
+  const B = [...bl]; let min = B.length ? Math.max(...B.map(b => t2m(b.ende))) - Math.min(...B.map(b => t2m(b.start))) : vs.length * MIN_DEF;
+  const ov = DB.settings.arbeitszeit?.[d]; if (ov) min = Number(ov) * 60;
+  const h = min / 60; return { n: vs.length, g: r2(g), anteil: r2(anteil), privat: r2(privat), h, stunde: h ? r2(anteil / h) : 0, manuell: !!ov };
+}
+const hFmt = h => `${(Math.round(h * 4) / 4).toLocaleString('de-DE')} h`;
 function monatsAbschluss(ym) {
   const st = DB.settings;
   const rows = live('rezepte').filter(r => r.abgegebenAm && r.abgegebenAm.slice(0, 7) === ym && isGKV(r))
@@ -607,6 +650,35 @@ function rezeptAbbruch(r) {
       toast(`⏹ Rezept beendet (${v.grund})${v.abgabe ? ' · 📤 abgegeben' : ''}${msg ? ' · ' + msg : ''}${!isGKV(r) && da.length ? ' – jetzt 💶 Rechnung schreiben' : ''}`, 6000);
     } });
 }
+/* Behandlungsdaten eines Rezepts als Text bearbeiten (tippen statt einzeln antippen) */
+function editRezeptDaten(r) {
+  const p = byId('patienten', r.patientId), da = rezDa(r);
+  openForm({ title: `✎ Behandlungsdaten · ${p?.kuerzel || ''}`, saveLabel: 'Übernehmen', obj: { txt: da.map(v => de(v.datum)).join('  ') }, fields: [
+    { k: 'html', t: 'html', html: `<div class="mut" style="margin-bottom:8px">VO ${de(r.datum)} · ${esc(r.heilmittel)} ${r.einheiten}x. Daten einfach ändern, löschen oder ergänzen – z. B. <b>30.11 3.12 4.12</b> (Jahr kann weg). Getrennt mit Leerzeichen, Komma oder neuer Zeile. Reihenfolge egal, die App sortiert.</div>` },
+    { k: 'txt', l: 'Behandlungstage (Da)', t: 'textarea' }],
+    onSave: v => {
+      const neu = [...new Set(parseDates(v.txt))].sort(), alt = da.map(x => x.datum);
+      const weg = alt.filter(x => !neu.includes(x)), dazu = neu.filter(x => !alt.includes(x));
+      if (!weg.length && !dazu.length) return;
+      const warn = [];
+      if (neu.length > (Number(r.einheiten) || 0)) warn.push(`${neu.length} Daten, aber nur ${r.einheiten} Einheiten verordnet.`);
+      if (neu.some(x => x < r.datum)) warn.push(`Mindestens ein Datum liegt vor dem Ausstellungsdatum (${de(r.datum)}).`);
+      if (neu.some(x => x > today())) warn.push('Mindestens ein Datum liegt in der Zukunft.');
+      if (warn.length && !confirm('⚠ ' + warn.join('\n') + '\n\nTrotzdem übernehmen?')) return false;
+      if (weg.length && !confirm(`Entfernt werden: ${weg.map(x => de(x)).join(', ')}${dazu.length ? `\nNeu: ${dazu.map(x => de(x)).join(', ')}` : ''}\n\nOK?`)) return false;
+      const andere = live('besuche').filter(b => b.patientId === p.id && !(b.rezeptId === r.id && b.status === 'da'));
+      // geänderte Daten paarweise verschieben (Notizen/Maßnahmen bleiben erhalten), Rest löschen bzw. neu anlegen
+      const wegV = da.filter(x => weg.includes(x.datum)); let k = 0;
+      for (const dt of dazu) {
+        const vorhanden = andere.find(b => b.datum === dt && !b.hist);
+        if (vorhanden) { put('besuche', { ...vorhanden, status: 'da', rezeptId: r.id }); continue; }
+        const alt1 = wegV[k++];
+        if (alt1) put('besuche', { ...alt1, datum: dt }); else put('besuche', { patientId: p.id, rezeptId: r.id, datum: dt, status: 'da', massnahmen: [] });
+      }
+      for (; k < wegV.length; k++) del('besuche', wegV[k].id);
+      toast(`✓ Behandlungsdaten aktualisiert (${neu.length}/${r.einheiten})`);
+    } });
+}
 function rezDa(r) { return live('besuche').filter(v => v.rezeptId === r.id && v.status === 'da').sort(byDate); }
 
 function rezeptInfo(r, d = today()) {
@@ -787,7 +859,7 @@ function rezeptKarteHTML(pid) {
     return `<div class="rzb${voll ? ' full' : ''}"><div class="row"><div class="grow"><b>VO ${de(r.datum)}</b> · ${esc(r.heilmittel)} ${r.einheiten}x${r.hausbesuch ? ` <span class="badge b-blue" title="${esc(byId('leistungen', r.hbLeistung || defaultHb(byId('patienten', r.patientId)))?.text || '')}">${hbKurz(r)}</span>` : ''}${(() => { const pp = byId('patienten', r.patientId), dh = defaultHb(pp); return r.hausbesuch && r.hbLeistung && r.hbLeistung !== dh && r.status !== 'abgeschlossen' ? ` <button class="btn sm" data-a="hbfix" data-id="${r.id}" style="min-height:28px;padding:2px 8px;background:var(--warnbg)" title="Laut Wohnort wäre ${HB_KURZ[dh] || dh} üblich">⚠ ${hbKurz(r)} → ${HB_KURZ[dh] || dh}?</button>` : ''; })()}${r.blanko ? ` · <b>Blanko</b> bis ${de(ri.blankoBis)} · 🚦 grün bis ${r.einheiten} BE` : ''}<br><span class="mut">${zr}</span>${r.abbruch ? `<br><span class="badge b-warn" title="${esc(r.abbruch.notiz || '')}">⏹ abgebrochen ${de(r.abbruch.datum)} · ${esc(r.abbruch.grund)}${r.abbruch.notiz ? ' · ' + esc(r.abbruch.notiz) : ''}</span>` : ''}</div>
       ${r.bericht ? '<span class="badge b-blue">+ Bericht</span>' : ''}<span class="badge${voll ? ' b-ok' : ''}">${voll ? '✓ ' : ''}${ri.used}/${r.einheiten}</span>${r.status === 'abgeschlossen' ? (r.abbruch ? '<span class="badge b-warn">⏹ abgebr.</span>' : '<span class="badge">abgeschl.</span>') : ''}</div>
       ${voll ? '' : ri.w.filter(w => w.lvl === 'bad' || w.lvl === 'warn').map(wBadge).join('')}
-      <div class="dg">${r.blanko && da.length ? `<span title="Physiotherapeutische Diagnostik – am 1. Termin vor der Behandlung, eigene Zeile auf der Rückseite"><b>PD</b> ${de(da[0].datum)}</span>` : ''}${(() => { const pz = new Map((isGKV(r) && !r.blanko ? pausenOf(r) : []).map(x => [x.von, x])); return da.map((v, j) => `<span data-a="editvisit" data-id="${v.id}"><b>${j + 1}.</b> ${de(v.datum)}</span>${(x => x ? `<span data-a="pausecode" data-id="${r.id}" data-k="${x.von}" style="cursor:pointer;${x.code ? '' : 'background:#fee2e2;color:#991b1b;'}" title="Pause ${x.g} Tage – antippen für Vermerk">⏸ ${x.g} T. · ${x.code ? `<b>${x.code}</b>${x.auto ? ' (KH)' : ''}` : '<b>Vermerk?</b>'}</span>` : '')(pz.get(v.datum))}`).join(''); })() || '<span class="out">–</span>'}</div>
+      <div class="dg">${r.blanko && da.length ? `<span title="Physiotherapeutische Diagnostik – am 1. Termin vor der Behandlung, eigene Zeile auf der Rückseite"><b>PD</b> ${de(da[0].datum)}</span>` : ''}${(() => { const pz = new Map((isGKV(r) && !r.blanko ? pausenOf(r) : []).map(x => [x.von, x])); return da.map((v, j) => `<span data-a="editvisit" data-id="${v.id}"><b>${j + 1}.</b> ${de(v.datum)}</span>${(x => x ? `<span data-a="pausecode" data-id="${r.id}" data-k="${x.von}" style="cursor:pointer;${x.code ? '' : 'background:#fee2e2;color:#991b1b;'}" title="Pause ${x.g} Tage – antippen für Vermerk">⏸ ${x.g} T. · ${x.code ? `<b>${x.code}</b>${x.auto ? ' (KH)' : ''}` : '<b>Vermerk?</b>'}</span>` : '')(pz.get(v.datum))}`).join(''); })() || '<span class="out">–</span>'}<span data-a="rzdatesedit" data-id="${r.id}" title="Behandlungsdaten als Text bearbeiten" style="background:#fff;border:1px dashed var(--line);cursor:pointer">✎ Daten</span></div>
       ${(pp => pp?.unterschrift && UNT[pp.unterschrift] ? `<div style="margin-top:6px"><button class="btn sm${r.uVermerkt ? ' abg' : ''}" data-a="uverm" data-id="${r.id}" style="${r.uVermerkt ? '' : 'background:var(--warnbg);border-color:#f5d08a;color:#78350f'}" title="Antippen zum Abhaken">✍ Unterschrift durch ${UNT[pp.unterschrift]} · ${r.uVermerkt ? '✓ auf dem Rezept vermerkt' : '☐ auf dem Rezept vermerken!'}</button></div>` : '')(byId('patienten', r.patientId))}
       <div class="row" style="margin-top:8px">${i > 0 && da.length ? `<button class="btn sm" data-a="mvvisit" data-id="${da[0].id}" data-to="${rs[i - 1].id}" title="Ersten Termin dem vorherigen Rezept zuordnen">⬆ 1. Termin</button>` : ''}${i < rs.length - 1 && da.length ? `<button class="btn sm" data-a="mvvisit" data-id="${da[da.length - 1].id}" data-to="${rs[i + 1].id}" title="Letzten Termin dem nächsten Rezept zuordnen">⬇ letzter Termin</button>` : ''}
       ${rzGeldHTML(r)}<span class="grow"></span>${!voll && r.status !== 'abgeschlossen' ? `<button class="btn sm" data-a="rzabbruch" data-id="${r.id}" title="Rezept vorzeitig beenden (verstorben, Compliance, Pause …)">⏹</button>` : ''}<button class="btn sm" data-a="scanback" data-id="${r.id}" title="Rückseite/Karteikarte abfotografieren – Behandlungstage übernehmen">📷</button><button class="btn sm" data-a="rzcopy" data-id="${r.id}" title="Termine kopieren">📋</button><button class="btn sm" data-a="rzprint" data-id="${r.id}" title="Nachweis drucken">🖨</button><button class="btn sm" data-a="editrz" data-id="${r.id}">✎</button></div></div>`;
@@ -1082,6 +1154,8 @@ function viewHTML() {
     if (v.type === 'rechnung') return rechnungHTML();
     if (v.type === 'vertrag') return vertragHTML(v.id);
     if (v.type === 'monat') return monatHTML();
+    if (v.type === 'statistik') return statistikHTML();
+    if (v.type === 'docs') return docsHTML();
     if (v.type === 'sub') return (SUB[v.k] || (() => ''))();
   }
   return { heute: heuteHTML, patienten: patientenHTML, uebersicht: uebersichtHTML, berichte: berichteHTML, mehr: mehrHTML }[S.tab]();
@@ -1139,6 +1213,7 @@ function heuteHTML() {
     ${S.sort ? `<div class="hint" style="margin-top:8px">▲▼ verschieben · <b>#</b> = direkt an Position springen · − / + = Dauer in 5-Min.-Schritten (gilt an allen Tagen).<br>Die Reihenfolge gilt für jeden ${WTAG[parseISO(d).getDay()]} automatisch weiter.<label class="cb" style="margin-top:6px"><input type="checkbox" data-a="sortsync"${DB.settings.sortSync === false ? '' : ' checked'}> Reihenfolge auch für die anderen Tourtage derselben Einrichtung übernehmen (z. B. Mo ↔ Do)</label>
     <div style="margin-top:6px">▲ beim Ersten / ▼ beim Letzten eines Blocks springt in den vorigen/nächsten Block <b>derselben Einrichtung</b> – Blöcke dazwischen (betreutes Wohnen, Hausbesuche) werden übersprungen.</div>
     ${(() => { const myE = new Set(blocks.map(b => b.einrichtungId)), andere = [...new Set(live('bloecke').filter(b => b.tag !== tag && myE.has(b.einrichtungId)).map(b => b.tag))].sort(); return andere.length ? `<div class="row" style="margin-top:8px;flex-wrap:wrap">${andere.map(t => `<button class="btn sm" data-a="tagkopie" data-t="${t}" data-n="${tag}">📋 ${TAGE[tag]} wie ${TAGE[t]} übernehmen</button>`).join('')}</div>` : ''; })()}</div>` : ''}</div>`;
+  h += buddyHTML(d, blocks) + belastungHeute(d, blocks);
   const shown = new Set(blocks.flatMap(b => blockPatients(b).map(p => p.id))), weitere = merkerAm(d).filter(m => !shown.has(m.patientId));
   if (weitere.length) h += `<div class="card"><h3>📌 Hinweise${blocks.length ? ' (nicht auf der Tour)' : ''}</h3>${weitere.map(m => merkerHTML(m, true)).join('')}</div>`;
   if (!blocks.length) h += `<div class="card mut">Für ${WTAG[parseISO(d).getDay()]} ist kein Tourplan angelegt (Mehr › Tourplan).</div>`;
@@ -1166,7 +1241,7 @@ function rowHTML(p, b, d, v, ub, zeit) {
   const badges = r ? `<span class="badge${ri.rest <= 3 ? ' b-warn' : ''}">${esc(r.heilmittel)} ${ri.used}/${r.einheiten}</span>` + ri.w.filter(w => !/voll|Noch/.test(w.txt)).map(wBadge).join('') : `<span class="badge b-bad">kein gültiges Rezept</span>`;
   const am = ampel(p);
   const pdHeute = r?.blanko && (ri.used === 0 || (v?.status === 'da' && ri.first === d));
-  const extra = (UNT[p.unterschrift] ? `<span class="badge">✍ ${UNT[p.unterschrift]} unterschreibt</span>` : '') + (pdHeute ? '<span class="badge b-blue">🩺 1. Termin: erst PD, dann Behandlung – 2 Zeilen unterschreiben</span>' : '') + (p.iso ? '<span class="badge b-bad">⚠ ISO / infektiös</span>' : '') + (am ? wBadge(am) : '') + (p.sturz === 'hoch' ? '<span class="badge b-bad">Sturz ↑</span>' : '') + (p.hilfsmittel ? `<span class="badge">${esc(p.hilfsmittel)}</span>` : '') + (p.kostentraeger && p.kostentraeger !== 'GKV' ? `<span class="badge b-blue">${esc(p.kostentraeger)}</span>` : '');
+  const extra = (UNT[p.unterschrift] ? `<span class="badge">✍ ${UNT[p.unterschrift]} unterschreibt</span>` : '') + (pdHeute ? '<span class="badge b-blue">🩺 1. Termin: erst PD, dann Behandlung – 2 Zeilen unterschreiben</span>' : '') + (p.iso ? '<span class="badge b-bad">⚠ ISO / infektiös</span>' : '') + (am ? wBadge(am) : '') + (p.sturz === 'hoch' ? '<span class="badge b-bad">Sturz ↑</span>' : '') + (p.belastung ? `<span class="badge b-warn">🏋 ${p.belastung === 'schwer' ? 'schwer' : 'Transfer'}</span>` : '') + (p.hilfsmittel ? `<span class="badge">${esc(p.hilfsmittel)}</span>` : '') + (p.kostentraeger && p.kostentraeger !== 'GKV' ? `<span class="badge b-blue">${esc(p.kostentraeger)}</span>` : '');
   const B = (s, cls, txt, title) => `<button class="${cls}${st === s ? ' on' : ''}" data-a="quit" data-id="${p.id}" data-s="${s}" title="${title}">${txt}</button>`;
   return `<div class="pt${st === 'da' ? ' done' : ''}"><div class="row"><span class="zeit">${zeit}</span><a class="grow" data-a="openp" data-id="${p.id}">${pLabel(p)}</a>
     ${S.sort ? '' : `${telBtn(p.telefone, pLabel(p).replace(/<[^>]+>/g, ''))}<button class="btn sm" data-a="merknew" data-id="${p.id}" data-d="${d}" title="Hinweis für einen Tag (kommt nicht, mitbringen …)">📌</button><button class="btn sm" data-a="note" data-id="${p.id}" title="Notiz für heute">✎${v?.notiz ? ' •' : ''}</button>`}</div>${S.sort ? `<div class="row" style="margin:6px 0 2px;justify-content:flex-end"><span class="mut grow">Dauer:</span><button class="btn sm" data-a="pmin" data-id="${p.id}" data-n="-5" title="5 Minuten weniger">−</button><span class="mut" style="min-width:34px;text-align:center">${Number(p.minuten) || MIN_DEF}′</span><button class="btn sm" data-a="pmin" data-id="${p.id}" data-n="5" title="5 Minuten mehr">+</button><button class="btn sm" data-a="mvpos" data-b="${b.id}" data-id="${p.id}" title="An Position springen">#</button><button class="btn sm" data-a="mv" data-b="${b.id}" data-id="${p.id}" data-n="-1">▲</button><button class="btn sm" data-a="mv" data-b="${b.id}" data-id="${p.id}" data-n="1">▼</button><button class="btn sm danger" data-a="rmblock" data-b="${b.id}" data-id="${p.id}" title="Aus diesem Block entfernen">✕</button></div>` : ''}
@@ -1248,6 +1323,7 @@ function patientFields(p) {
     { k: 'bloecke', l: 'Tourplätze (leer = automatisch nach Einrichtung)', t: 'checks', o: bl },
     { k: 'plan', l: 'Standard-Behandlungsplan', t: 'checks', o: live('massnahmen').sort((a, b) => (a.pos ?? 0) - (b.pos ?? 0)).map(m => [m.id, m.kurz]) },
     { k: 'sturz', l: 'Sturzgefährdung', t: 'select', o: [['niedrig', 'niedrig'], ['mittel', 'mittel'], ['hoch', 'hoch']], d: 'niedrig' },
+    { k: 'belastung', l: 'Körperliche Belastung für dich', t: 'select', o: [['', 'normal'], ['transfer', 'Transfer/Aufstehen nur mit Hilfe'], ['schwer', 'schwer (bettlägerig, viel Heben)']] },
     { k: 'hilfsmittel', l: 'Hilfsmittel', ph: 'z. B. Rollator, Rollstuhl' },
     { k: 'notiz', l: 'Notiz', t: 'textarea' },
     { k: 'iso', l: '⚠ Derzeit isoliert / ansteckend – nicht behandeln', t: 'check' },
@@ -1273,6 +1349,7 @@ function editPatient(p, preset) {
       if (!np.kuerzel) np.kuerzel = autoKuerzel(np);
       if (!np.bloecke.length && einrichtungId) { np.bloecke = defaultBloecke(einrichtungId, bereichId); if (np.bloecke.length) toast('Tourplätze automatisch gesetzt'); }
       const saved = put('patienten', np);
+      if (saved.status === 'aktiv' && (!p || p.status !== 'aktiv' || (p.belastung || '') !== (saved.belastung || '') || String(p.bloecke) !== String(saved.bloecke))) { const w = aufnahmeWarnung(saved); if (w) setTimeout(() => toast(w, 10000), 50); }
       if (p && (p.einrichtungId !== einrichtungId || p.bereichId !== bereichId)) { // Hausbesuchs-Art der laufenden Rezepte mitziehen
         const alt = defaultHb(p), neu = defaultHb(saved); let n = 0;
         if (alt !== neu) for (const r of live('rezepte').filter(r => r.patientId === p.id && r.status !== 'abgeschlossen' && r.hausbesuch && (r.hbLeistung || alt) === alt)) { put('rezepte', { ...r, hbLeistung: neu }); n++; }
@@ -1347,7 +1424,7 @@ const MONATE = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'A
 function ymAdd(ym, n) { const [y, m] = ym.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; }
 const ymLabel = ym => `${MONATE[Number(ym.slice(5)) - 1]} ${ym.slice(0, 4)}`;
 function ovRange() { const o = S.ov; return [ymAdd(o.month, -(o.months - 1)) + '-01', addDays(ymAdd(o.month, 1) + '-01', -1)]; }
-const ovPOk = p => !!p && (!S.ov.eid || p.einrichtungId === S.ov.eid);
+const ovPOk = p => !!p && (!S.ov?.eid || p.einrichtungId === S.ov.eid);
 function ovVisits(a, z) { return live('besuche').filter(v => v.datum >= a && v.datum <= z && v.status && ovPOk(byId('patienten', v.patientId))); }
 function nrMap() { const m = new Map(); for (const r of live('rezepte')) rezDa(r).forEach((v, i) => m.set(v.id, i + 1)); return m; }
 function rzText(r) {
@@ -1385,8 +1462,22 @@ function matrixHTML(a, z) {
       const [c, t] = v.status === 'da' ? [farbe.get(v.rezeptId || '') || 'c-da', nr.get(v.id) || '✓'] : v.status === 'abgesagt' ? ['c-ab', 'A'] : ['c-au', 'X'];
       return `<td class="${c}" data-a="editvisit" data-id="${v.id}">${t}</td>`; }).join('')}</tr>`;
   }).join('');
-  const foot = `<tr><td class="lab">Σ behandelt <span class="mut">(antippen = Liste)</span></td>${dates.map(d => `<td class="c-sum" data-a="daylist" data-d="${d}">${vs.filter(v => v.datum === d && v.status === 'da').length}</td>`).join('')}</tr>`;
+  const TW = new Map(dates.map(d => [d, tagWerte(d)])), eur0 = x => Math.round(x).toLocaleString('de-DE');
+  const foot = `<tr><td class="lab">Σ behandelt <span class="mut">(antippen = Liste)</span></td>${dates.map(d => `<td class="c-sum" data-a="daylist" data-d="${d}">${TW.get(d).n}</td>`).join('')}</tr>
+    <tr><td class="lab">💶 Umsatz</td>${dates.map(d => `<td>${eur0(TW.get(d).g)}</td>`).join('')}</tr>
+    <tr><td class="lab"><b>Dein Anteil</b></td>${dates.map(d => `<td><b>${eur0(TW.get(d).anteil)}</b></td>`).join('')}</tr>
+    <tr><td class="lab">⏱ Stunden</td>${dates.map(d => `<td data-a="arbzeit" data-d="${d}" style="cursor:pointer">${hFmt(TW.get(d).h).replace(' h', '')}${TW.get(d).manuell ? '*' : ''}</td>`).join('')}</tr>
+    <tr><td class="lab"><b>€ / Stunde</b></td>${dates.map(d => `<td><b>${eur0(TW.get(d).stunde)}</b></td>`).join('')}</tr>`;
+  const T = [...TW.values()].reduce((a, x) => ({ n: a.n + x.n, g: a.g + x.g, an: a.an + x.anteil, h: a.h + x.h, pr: a.pr + x.privat }), { n: 0, g: 0, an: 0, h: 0, pr: 0 });
+  const summe = `<div class="card"><h3>💶 Zeitraum gesamt <span class="mut" style="text-transform:none;font-weight:400">(${dates.length} Arbeitstage)</span></h3>
+    <table class="vl"><tr><td class="mut">Behandlungen</td><td><b>${T.n}</b> · Ø ${(T.n / (dates.length || 1)).toFixed(1).replace('.', ',')} pro Tag</td></tr>
+    <tr><td class="mut">Umsatz (brutto, Preisliste)</td><td>${eur(T.g)} €</td></tr>
+    <tr><td class="mut">Dein Anteil</td><td><b style="color:var(--pri)">${eur(T.an)} €</b>${T.pr ? ` <span class="mut">(davon privat ${eur(T.pr)} €)</span>` : ''}</td></tr>
+    <tr><td class="mut">Arbeitszeit</td><td>${hFmt(T.h)} · Ø ${hFmt(T.h / (dates.length || 1))} pro Tag</td></tr>
+    <tr><td class="mut">Ø Stundenlohn</td><td><b>${eur(T.h ? T.an / T.h : 0)} €</b></td></tr></table>
+    <p class="mut">Geschätzt nach deiner Preisliste: GKV = ${DB.settings.provision} % von (Umsatz − ${DB.settings.opticaProz} % Optica auf den Kassenanteil), Privat/HP = 100 %. Ausgezahlt wird der GKV-Anteil erst nach der Abrechnung (ca. ${DB.settings.auszahlungMonate || 2} Monate später). Stunden = erster Tourblock bis letzter Tourblock des Tages; antippen zum Ändern.</p></div>`;
   return `<div class="mx"><table><thead><tr><th class="lab">Patient / Rezept</th>${dates.map(d => `<th>${TAGE[wd(d)]}<br>${d.slice(8)}.${d.slice(5, 7)}.</th>`).join('')}</tr></thead><tbody>${body}</tbody><tfoot>${foot}</tfoot></table></div>
+    ${summe}
     <p class="mut">Eine Zeile pro Patient. Zahl = wievielte Behandlung auf dem Rezept · <b style="color:#14532d">grün</b> / <b style="color:#1e3a8a">blau</b> wechseln = neues Rezept · A = Absage · X = Ausfall · 🏥 = Krankenhaus. Feld antippen = Eintrag ändern. Rezept-Kästchen antippen = alle Termine dieses Rezepts. Σ antippen = wer an dem Tag behandelt wurde.</p>`;
 }
 function ovRezepte(a, z) {
@@ -1698,7 +1789,9 @@ function berichteHTML() {
   const ym = today().slice(0, 7), mm = monatsAbschluss(ym), offAb = abgabeOffen().length;
   const monCard = `<div class="card" data-a="openmon" style="cursor:pointer"><div class="row"><div class="grow"><h3 style="margin:0 0 4px">📊 GKV-Monatsabschluss ${ymLabel(ym)}</h3>
     <span class="mut">${mm.rows.length} Rezepte abgegeben · Umsatz ${eur(mm.G)} € · dein Anteil <b style="color:var(--pri)">${eur(mm.anteil)} €</b> (Auszahlung ca. Ende ${ymLabel(ymAdd(ym, Number(DB.settings.auszahlungMonate) || 2))})${offAb ? ` · <b>${offAb} fertig, noch nicht abgegeben</b>` : ''}</span></div><span class="mut">›</span></div></div>`;
-  return monCard + reCard + `<div class="card"><h3>Folge-Rezept fällig · ${due.length}</h3>
+  const statCard = `<div class="card" data-a="openstat" style="cursor:pointer"><div class="row"><div class="grow"><h3 style="margin:0 0 4px">📈 Statistik & Businessplan</h3><span class="mut">Monate, Einrichtungen, Auszahlungen, Privat vs. Kasse, €/Stunde, Prognose 2027</span></div><span class="mut">›</span></div></div>`;
+  const docCard = `<div class="card" data-a="opendocs" style="cursor:pointer"><div class="row"><div class="grow"><h3 style="margin:0 0 4px">📁 Dokumente & Vorlagen</h3><span class="mut">Rahmenbedingungen fürs Heim, Terminabsagen, Datenschutzinformation</span></div><span class="mut">›</span></div></div>`;
+  return monCard + statCard + docCard + reCard + `<div class="card"><h3>Folge-Rezept fällig · ${due.length}</h3>
     ${due.map(({ p, r, ri }) => `<div class="li" data-a="openp" data-id="${p.id}" style="cursor:pointer"><div class="grow">${pLabel(p)}<br><span class="badge">${esc(r.heilmittel)} ${ri.used}/${r.einheiten}</span>${ri.w.map(wBadge).join('')}${rzAngefragt(p, r) ? ` <span class="badge b-ok">📠 angefordert ${de(rzAngefragt(p, r))}</span>` : ''} <span class="mut">${esc(byId('aerzte', r.arztId || p.arztId)?.name || '')}</span></div><button class="btn sm" data-a="folgerz" data-id="${p.id}">+ Rezept</button></div>`).join('') || '<div class="mut">Aktuell nichts fällig 👍</div>'}
     <div class="row" style="margin-top:10px"><button class="btn pri grow" data-a="newfax">📠 Fax an Arzt</button><button class="btn grow" data-a="anford">📋 Liste fürs Heim / PDL</button></div></div>
   <div class="card"><h3>Neuer Therapiebericht</h3><div class="row"><select id="berp" class="grow" style="font-size:16px;padding:10px;border:1px solid var(--line);border-radius:10px">
@@ -1737,11 +1830,72 @@ function berichtHTML() {
     ${d.importiert && !d.id ? '<div class="hint" style="margin-bottom:6px">📥 Aus Datei eingelesen – bitte drüberlesen, Daten prüfen und 💾 Speichern. Neue Berichte für diesen Patienten übernehmen dann diese Texte.</div>' : ''}
     ${d.ausBericht ? `<div class="mut" style="margin-bottom:6px">📝 Texte aus dem Bericht vom ${de(d.ausBericht, 1)} übernommen – bitte kurz drüberlesen.</div>` : ''}
     <div class="mut">⚡ = automatisch aus deinen Daten · + = deine Textbausteine (Mehr › Textbausteine)</div></div>
+  ${diktatCard()}
   ${FELDER.map(([k, lab]) => `<div class="card"><div class="row"><h3 class="grow" style="margin:0">${esc(lab)}</h3><button class="btn sm" data-a="clr" data-k="${k}">leeren</button></div>
     ${k === 'fortsetzung' ? '<div class="mut"><i>„Fortsetzung der Therapie vorgeschlagen:“</i> wird automatisch davorgesetzt.</div>' : ''}
     <div class="chips">${autoChips(k, p, r).map(t => chip(k, t, true)).join('')}${bs(k).map(b => chip(k, fill(b.text, ctx))).join('')}</div>
     <label class="f"><textarea id="ta-${k}" data-in="dfeld" data-k="${k}">${esc(d.felder[k])}</textarea></label></div>`).join('')}
   <div class="actions"><button class="btn pri grow" data-a="saveber">💾 Speichern</button><button class="btn pri" data-a="tofax">📠 Zum Arzt-Fax</button><button class="btn" data-a="pdfber">📄 PDF</button><button class="btn" data-a="printber">🖨</button>${d.id ? '<button class="btn danger" data-a="delber">Löschen</button>' : ''}</div>`;
+}
+/* ---------- 🎤 Bericht einsprechen → KI sortiert in die Abschnitte ---------- */
+let REC = null, REC_AN = false;
+function diktatSet(v) { S.draft.diktat = v; const ta = document.getElementById('diktat'); if (ta && ta.value !== v) ta.value = v; }
+function diktatMic() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) return toast('Hier bitte das 🎤 auf der Tastatur benutzen (ins Feld tippen, dann Mikrofon).', 6000);
+  if (REC_AN) { REC_AN = false; REC?.stop(); return; }
+  REC_AN = true; let base = (S.draft.diktat || '').trimEnd(); if (base) base += ' ';
+  const go = () => {
+    const r = new SR(); r.lang = 'de-DE'; r.continuous = true; r.interimResults = true;
+    r.onresult = e => { let fin = '', tmp = ''; for (let i = e.resultIndex; i < e.results.length; i++) { const t = e.results[i][0].transcript; if (e.results[i].isFinal) fin += t.trim() + ' '; else tmp += t; } base += fin; diktatSet(base + tmp); };
+    r.onerror = e => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { REC_AN = false; toast('Mikrofon nicht erlaubt – in den Browser-Einstellungen freigeben oder das 🎤 der Tastatur nutzen.', 7000); } };
+    r.onend = () => { if (REC_AN) { try { go(); } catch { REC_AN = false; render(); } } else { REC = null; diktatSet(base.trimEnd()); render(); } };
+    r.start(); REC = r;
+  };
+  try { go(); } catch (e) { REC_AN = false; toast('Mikrofon: ' + (e.message || e)); }
+  render();
+}
+function diktatCard() {
+  const d = S.draft, ki = !!DB.settings.kiKey;
+  return `<div class="card" style="background:linear-gradient(135deg,#e6f4f2,#fff)"><h3 style="margin:0 0 6px">🎤 Einsprechen & KI sortieren lassen</h3>
+    <div class="mut" style="margin-bottom:6px">Erzähl einfach frei, wie es läuft – Befund, Besonderheiten, was du vorschlägst. Die KI verteilt es auf die Abschnitte, korrigiert Grammatik und formuliert es in deinem Berichtsstil.</div>
+    <textarea id="diktat" data-in="dset" data-k="diktat" placeholder="z. B. „Läuft mit Rollator jetzt sicher übern Flur, Transfer Bett–Stuhl klappt mit wenig Hilfe, Treppe noch nicht. Hatte zwei Wochen Infekt, deshalb Pause. Weiter 2x die Woche, Ziel Treppe und Ausdauer…“" style="min-height:110px">${esc(d.diktat || '')}</textarea>
+    <div class="row" style="margin-top:8px;gap:6px;flex-wrap:wrap"><button class="btn${REC_AN ? ' danger' : ''}" data-a="dikmic">${REC_AN ? '⏹ Stopp' : '🎤 Sprechen'}</button>
+      ${ki ? `<button class="btn pri grow" data-a="dikki" data-m="ergaenzen">✨ In den Bericht einsortieren</button><button class="btn" data-a="dikki" data-m="neu" title="Abschnitte aus dem Diktat komplett neu schreiben">✨ Neu schreiben</button>` : '<span class="mut grow">Für die KI erst den API-Schlüssel eintragen (Mehr › KI).</span>'}
+      ${d._vorKi ? '<button class="btn sm" data-a="dikundo">↶ Rückgängig</button>' : ''}${d.diktat ? '<button class="btn sm" data-a="dikclr">leeren</button>' : ''}</div>
+    <div class="mut" style="margin-top:6px;font-size:12px">🔒 Name und Vorname des Patienten werden vor dem Senden entfernt – bitte keine anderen Namen diktieren. Die Spracherkennung macht dein Handy (Chrome bzw. Tastatur).</div></div>`;
+}
+async function berichtKi(modus) {
+  if (!kiReady()) return;
+  const d = S.draft, p = byId('patienten', d.patientId), r = byId('rezepte', d.rezeptId);
+  const dik = String(document.getElementById('diktat')?.value ?? d.diktat ?? '').trim(); if (!dik) return toast('Erst etwas einsprechen oder tippen.');
+  const w = p.geschlecht !== 'm', pat = w ? 'die Patientin' : 'der Patient';
+  const strip = (t, pp = p) => { let x = String(t || ''); for (const n of [pp?.name, pp?.vorname].filter(n => n && n.length > 2)) x = x.replace(new RegExp(n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), pp === p ? pat : 'Patient'); return x.replace(new RegExp(`(${pp === p ? pat : 'Patient'})(\\s+\\1)+`, 'gi'), '$1'); };
+  const ri = r ? rezeptInfo(r) : null;
+  const kontext = [`Person: ${w ? 'weiblich – schreibe „Die Patientin“ / „sie“' : 'männlich – schreibe „Der Patient“ / „er“'}`, r ? `Verordnung: ${r.heilmittel}, ${r.einheiten} Einheiten, davon ${ri.used} durchgeführt${r.hausbesuch ? ', Hausbesuch' : ''}${r.freq ? `, ${r.freq}x wöchentlich` : ''}` : '', p.hilfsmittel ? `Hilfsmittel laut Kartei: ${p.hilfsmittel}` : '', p.sturz ? `Sturzgefährdung laut Kartei: ${p.sturz}` : ''].filter(Boolean).join('\n');
+  const jetzt = FELDER.map(([k, l]) => `[${k}] ${l}:\n${strip(d.felder[k]) || '–'}`).join('\n\n');
+  const bsp = live('berichte').filter(b => b.id !== d.id && b.felder?.stand).sort(byDate).slice(-2).map((b, i) => { const pp = byId('patienten', b.patientId); return `Beispiel ${i + 1}:\n` + FELDER.filter(([k]) => b.felder[k]).map(([k, l]) => `${l}: ${strip(b.felder[k], pp)}`).join('\n'); }).join('\n\n');
+  const SCHEMA = { type: 'object', additionalProperties: false, required: ['felder', 'hinweis'], properties: { felder: { type: 'object', additionalProperties: false, required: FELDER.map(f => f[0]), properties: Object.fromEntries(FELDER.map(([k]) => [k, { type: 'string' }])) }, hinweis: { type: 'string' } } };
+  const system = `Du hilfst einem Physiotherapeuten, Therapieberichte an den verordnenden Arzt zu schreiben. Er diktiert frei und umgangssprachlich; du machst daraus sauberen Berichtstext.
+Abschnitte: ${FELDER.map(([k, l]) => `${k} = „${l}"`).join('; ')}.
+Regeln:
+- Ordne jede Aussage aus dem Diktat dem passenden Abschnitt zu. Nichts erfinden, nichts weglassen, was fachlich relevant ist. Füllwörter, Versprecher und Selbstkorrekturen („äh“, „nee, ich meine“) entfernen.
+- Grammatik, Rechtschreibung und Zeichensetzung korrigieren; sachlich-fachlicher, gut lesbarer Berichtsstil in ganzen Sätzen, nicht steif. Orientiere dich an Wortwahl und Ton seiner Beispielberichte, wenn vorhanden.
+- Fachbegriffe korrekt (z. B. Transfer, Gangbild, Rollator, KG-ZNS, Sturzprophylaxe). Keine Diagnosen hinzudichten, keine Prognosen, die er nicht genannt hat.
+- „fortsetzung“: nur den Vorschlag selbst (z. B. „12x KG mit Hausbesuch, 2x wöchentlich“) – der Satzanfang „Fortsetzung der Therapie vorgeschlagen:“ wird automatisch davorgesetzt.
+- „abbruch“ nur füllen, wenn er einen Abbruch erwähnt.
+- Modus ERGÄNZEN: Vorhandenen Text eines Abschnitts behalten und das Neue sinnvoll einarbeiten (Widersprüche zugunsten des Diktats auflösen, Dopplungen vermeiden). Abschnitte, zu denen nichts gesagt wurde, unverändert zurückgeben.
+- Modus NEU: Abschnitte, zu denen er etwas sagt, komplett neu aus dem Diktat schreiben; alle anderen unverändert zurückgeben.
+- Leere Abschnitte als leeren String zurückgeben (nicht „–“).
+- „hinweis“: kurz auf Deutsch, falls etwas unklar oder widersprüchlich war oder für einen guten Bericht noch fehlt (z. B. Frequenz für die Fortsetzung). Sonst leer.`;
+  const done = busy('KI schreibt den Bericht … (ca. 10–30 Sek.)'); let x;
+  try { x = await kiCall({ zweck: 'Bericht-Diktat', system, schema: SCHEMA, maxTokens: 6000, content: [{ type: 'text', text: `MODUS: ${modus === 'neu' ? 'NEU' : 'ERGÄNZEN'}\n\nKONTEXT:\n${kontext}\n\nAKTUELLER STAND DES BERICHTS:\n${jetzt}\n\nMEIN DIKTAT:\n${strip(dik)}${bsp ? `\n\nMEINE FRÜHEREN BERICHTE (nur als Stilvorlage):\n${bsp}` : ''}` }] }); }
+  catch (e) { toast('🤖 ' + (e.message || e), 7000); return; } finally { done(); }
+  const neu = x.felder || {}, lab = Object.fromEntries(FELDER);
+  openForm({ title: '✨ Vorschlag der KI', saveLabel: 'In den Bericht übernehmen', obj: Object.fromEntries(FELDER.map(([k]) => [k, neu[k] ?? d.felder[k] ?? ''])), fields: [
+    { k: 'html', t: 'html', html: `<div class="mut" style="margin-bottom:8px">Bitte kurz drüberlesen und bei Bedarf direkt hier ändern. Geänderte Abschnitte sind mit ✏️ markiert.${x.hinweis ? `</div><div class="hint" style="margin-bottom:8px">💡 ${esc(x.hinweis)}` : ''}</div>` },
+    ...FELDER.map(([k]) => ({ k, l: `${(neu[k] ?? '').trim() !== String(d.felder[k] ?? '').trim() ? '✏️ ' : ''}${lab[k]}`, t: 'textarea' }))],
+    onSave: v => { S.draft._vorKi = { ...d.felder }; for (const [k] of FELDER) S.draft.felder[k] = v[k] ?? ''; toast('✓ Übernommen – zum Speichern 💾 tippen. ↶ Rückgängig ist oben möglich.', 5000); } });
 }
 function saveDraft() { const d = S.draft; const saved = put('berichte', JSON.parse(JSON.stringify(d.id ? d : { ...d }))); S.draft.id = saved.id; return saved; }
 
@@ -1781,6 +1935,7 @@ function faxHTML() {
   ${(() => { const nb = Object.values(f.sel).filter(x => x.ber).length, nr = Object.values(f.sel).filter(x => x.req).length; return `<div class="card"><b>Fax enthält:</b> Anschreiben${nr ? ` mit ${nr} Rezept-Anforderung${nr > 1 ? 'en' : ''}` : ''}${nb ? ` + ${nb} Bericht${nb > 1 ? 'e' : ''}` : ''} = <b>${1 + nb} Seite${nb ? 'n' : ''}</b></div>`; })()}
   ${f.done ? `<div class="card" style="background:var(--pri2)"><div class="row"><div class="grow">Ist das Fax durch? Dann vermerken – so siehst du später, was schon angefordert bzw. gefaxt ist.</div><button class="btn pri" data-a="faxmark">✓ Als gefaxt vermerken</button></div></div>` : ''}
   <div class="actions">${IS_PC ? `<button class="btn pri grow" data-a="faxgo">📠 Faxen über FRITZ!Box</button><button class="btn" data-a="faxpdf">📄 PDF</button>` : `<button class="btn pri grow" data-a="faxpdf">📄 Fax-PDF (alle Seiten)</button>${navigator.canShare ? '<button class="btn pri" data-a="faxpdf" data-share="1">📤 Teilen</button>' : ''}<button class="btn" data-a="faxprint">🖨</button>`}</div>
+  ${!f.done && Object.values(f.sel).some(x => x.req || x.ber) ? '<button class="btn" data-a="faxmark" style="width:100%;margin-top:8px">✓ Schon gefaxt? Hier als gefaxt vermerken</button>' : ''}
   ${IS_PC ? faxHilfe() : ''}
   <details class="card"><summary class="mut">FRITZ!Box-Notlösung (Text + Einzelbilder)</summary><p class="mut">Die FRITZ!Box nimmt pro Fax nur ein Bild. Anschreiben-Text kopieren, ins Textfeld einfügen, ersten Bericht als Bild anhängen; jeder weitere Bericht = eigenes Fax.</p>
     <div class="row"><button class="btn sm" data-a="faxtext">📋 Anschreiben-Text</button><button class="btn sm" data-a="faxjpg">📠 Einzelbilder</button></div></details>`;
@@ -1820,11 +1975,443 @@ function mehrHTML() {
   return `<div class="card">${L('sync', '🔄', 'Sync & Sicherung', last ? `Letzte Sync-Datei: ${de(last.slice(0, 10), 1)}` : 'Noch keine Sync-Datei erstellt')}
     ${L('tour', '🗓️', 'Tourplan', 'Wochentage, Zeiten, Einrichtungen')}${L('einrichtungen', '🏠', 'Einrichtungen', 'Heime, Häuser, Wohnbereiche')}
     ${L('aerzte', '🩺', 'Ärzte', 'Namen, Briefanrede, Faxnummern')}${L('bausteine', '🧩', 'Textbausteine', 'Sätze für Therapieberichte')}
-    ${L('massnahmen', '💪', 'Maßnahmen', 'Behandlungsplan-Bausteine')}${L('preise', '💶', 'Preise & Zuzahlung', 'GKV, Beihilfe, Heilpraktiker, Steigerung 2027')}${L('praxis', '👤', 'Praxis & Absender', 'Name, Telefon, E-Mail')}
-    ${L('ki', '🤖', 'KI-Rezepterkennung', DB.settings.kiKey ? `aktiv · ${DB.settings.kiN || 0} Scans` : 'API-Schlüssel eintragen')}${L('sicherheit', '🔐', 'Sicherheit', 'Passwort, Notfall-Schlüssel, Auto-Sperre')}${L('test', '🧪', 'Testdaten', 'Beispielpatienten zum Ausprobieren')}</div>
+    ${L('massnahmen', '💪', 'Maßnahmen', 'Behandlungsplan-Bausteine')}<div class="li" data-a="openstat" style="cursor:pointer"><span style="font-size:22px">📈</span><div class="grow"><b>Statistik & Businessplan</b><br><span class="mut">Jahresübersicht, Auszahlungen, Prognose</span></div><span class="mut">›</span></div>${L('preise', '💶', 'Preise & Zuzahlung', 'GKV, Beihilfe, Heilpraktiker, Steigerung 2027')}${L('praxis', '👤', 'Praxis & Absender', 'Name, Telefon, E-Mail')}<div class="li" data-a="buddyaus" style="cursor:pointer"><span style="font-size:22px">🤙</span><div class="grow"><b>Tages-Buddy</b><br><span class="mut">${DB.settings.buddyAus ? 'aus – antippen zum Einschalten' : 'an – Tagesüberblick oben in „Heute“'}</span></div></div>
+    ${L('ki', '🤖', 'KI (Claude) & Kosten', DB.settings.kiKey ? `aktiv · diesen Monat ca. ${(Object.values(DB.settings.kiLog?.[today().slice(0, 7)] || {}).reduce((s, z) => s + z.usd, 0) * 95).toLocaleString('de-DE', { maximumFractionDigits: 1 })} ct` : 'API-Schlüssel eintragen')}${L('sicherheit', '🔐', 'Sicherheit', 'Passwort, Notfall-Schlüssel, Auto-Sperre')}${L('test', '🧪', 'Testdaten', 'Beispielpatienten zum Ausprobieren')}</div>
     ${last && diffDays(last.slice(0, 10), today()) > 3 || !last ? '<div class="card b-warn" style="background:var(--warnbg)">💡 Erstelle regelmäßig eine Sync-Datei – sie ist auch deine Sicherung, falls das Handy verloren geht.</div>' : ''}
     <p class="mut" style="text-align:center">App-Version ${APP_VERSION} · Datenbank-Schema ${DB.schema}</p>`;
 }
+/* ---------- 🤙 Tages-Buddy (läuft lokal, keine Daten an eine KI) ---------- */
+const BUDDY_SPRUCH = ['Heute ist ein guter Tag, um Leute wieder auf die Beine zu bringen.', 'Knie beugen, nicht den Rücken – auch beim Kofferraum.', 'Du bist der Grund, warum heute jemand ein paar Schritte mehr geht.',
+  'Gangschule für die anderen, Pausenschule für dich.', 'Kaffee – Therapie – Kaffee – Therapie. Läuft. ☕', 'Sturzprophylaxe beginnt bei dir: festes Schuhwerk, freier Kopf.',
+  'Lächeln ist auch Mobilisation – für die Gesichtsmuskulatur.', 'Heute schon jemanden zum Lachen gebracht? Zählt als Atemtherapie.', 'Ein Rezept nach dem anderen. Du musst nicht alles heute schaffen.',
+  'Feierabend ist auch eine Behandlung – für dich.', 'Der beste Therapeut ist ein ausgeruhter Therapeut.', 'Mini-Ziel: einmal richtig durchatmen zwischen zwei Häusern.',
+  'Du machst Menschen mobil. Lass dich davon nicht immobil machen.', 'Wer Treppen übt, kommt weiter. Wer Grenzen übt, auch.', 'Absage? Zeit für einen Schluck Wasser – nicht zum Nachschieben.',
+  'Jede Behandlung zählt – auch die, bei der vor allem gelacht wurde.', 'Dein Rücken zahlt keine Überstunden aus. Plan danach.', 'Heute wird nicht gehoben, heute wird transferiert – mit Hilfe. 😉',
+  'Kleine Fortschritte sind auch Fortschritte. Bei den Bewohnern und bei dir.', 'Pünktlich los, pünktlich heim – das ist auch Leistung.', 'Bis Freitag ist es näher, als der Ischias denkt.'];
+const buddyVor = () => (DB.settings.name || '').trim().split(/\s+/)[0] || '';
+function buddyPlanEnde(blocks, d) {
+  let end = 0;
+  for (const b of blocks) { let t = t2m(b.start); for (const p of blockPatients(b)) if (!openUb(p.id, d)) t += Number(p.minuten) || MIN_DEF; end = Math.max(end, t); }
+  return end ? m2t(end) : '';
+}
+function buddyItems(d, blocks) {
+  const it = [], td = today(), tag = wd(d), heute = geplantAm(tag, d).filter(p => !p.iso);
+  const eIds = [...new Set(blocks.map(b => b.einrichtungId))];
+  // Abgabe & Monatsende
+  const ab = abgabeOffen().length, ld = new Date(parseISO(d).getFullYear(), parseISO(d).getMonth() + 1, 0).getDate(), tagImMon = parseISO(d).getDate();
+  if (ab) it.push({ ic: '📤', t: `<b>${ab} Rezept${ab > 1 ? 'e' : ''} fertig</b> – ${tagImMon >= ld - 3 ? 'Monatsende! Heute abgeben, sonst rutscht es in den nächsten Monat.' : 'kannst du abgeben.'}`, a: 'openmon', f: `${ab} Rezepte fertig zum Abgeben${tagImMon >= ld - 3 ? ' – Monatsende, heute abgeben' : ''}` });
+  else if (tagImMon >= ld - 2) it.push({ ic: '🗓️', t: 'Monatsende – denk an die Übergabeliste für die Praxis.', a: 'openmon', f: 'Monatsende: Übergabeliste für die Praxis' });
+  // Folgerezepte
+  const bed = live('patienten').map(p => ({ p, b: rzBedarf(p) })).filter(x => x.b && x.b.r && !rzAngefragt(x.p, x.b.r) && !(x.p.heimInfo && x.p.heimInfo >= x.b.r.datum));
+  if (bed.length) { const hier = bed.filter(x => eIds.includes(x.p.einrichtungId)), e0 = hier[0] && byId('einrichtungen', hier[0].p.einrichtungId);
+    it.push({ ic: '📋', t: `<b>${bed.length} Folgerezept${bed.length > 1 ? 'e' : ''}</b> anfordern${hier.length ? ` – davon ${hier.length} heute vor Ort${e0 ? ` (${esc(e0.name)}): Liste für die PDL mitnehmen` : ''}` : ''}.`, a: 'anford', e: e0?.id || '', f: `${bed.length} Folgeverordnungen anfordern, davon ${hier.length} heute vor Ort mit der Pflegedienstleitung besprechen` }); }
+  // Faxe ohne Antwort
+  const fax = live('patienten').filter(p => p.status === 'aktiv' && p.rzAngefordert && diffDays(p.rzAngefordert, td) >= 10 && rzBedarf(p));
+  if (fax.length) it.push({ ic: '📠', t: `${fax.length} Fax-Anfrage${fax.length > 1 ? 'n' : ''} seit über 10 Tagen ohne Rezept – kurz beim Arzt nachhaken: ${fax.slice(0, 4).map(p => esc(p.kuerzel)).join(', ')}`, a: 'tab', k: 'berichte', f: `${fax.length} Fax-Anfragen beim Arzt seit über 10 Tagen ohne Rezept – nachhaken` });
+  // Heute bei den Patienten
+  const frist = [], pd = [], unt = [];
+  for (const p of heute) { const r = pickRezept(p, d); if (!r) { frist.push(`${esc(p.kuerzel)} (${currentRezept(p) ? 'Rezept voll – Folge-VO da?' : 'kein Rezept'})`); continue; } const ri = rezeptInfo(r, d);
+    const w = ri.w.find(w => w.lvl === 'bad'); if (w) frist.push(`${esc(p.kuerzel)} (${esc(w.txt)})`);
+    if (r.blanko && ri.used === 0) pd.push(esc(p.kuerzel)); if (uFehlt(r)) unt.push(esc(p.kuerzel)); }
+  if (frist.length) it.push({ ic: '⏰', t: `Rezept-Check: ${frist.slice(0, 4).join(', ')}${frist.length > 4 ? ` +${frist.length - 4}` : ''}`, f: `${frist.length} Patienten heute mit Rezept-Thema (voll, Frist oder lange Pause)` });
+  if (pd.length) it.push({ ic: '🩺', t: `Blanko-Start bei ${pd.join(', ')}: erst PD, dann Behandlung – 2 Zeilen unterschreiben lassen.`, f: `${pd.length} Blanko-Erstbehandlung(en): erst physiotherapeutische Diagnostik` });
+  if (unt.length) it.push({ ic: '✍', t: `Auf dem Rezept vermerken, wer unterschreibt: ${unt.slice(0, 5).join(', ')}`, f: `${unt.length} Rezepte: vermerken, wer unterschreibt` });
+  const mk = merkerAm(d).length; if (mk) it.push({ ic: '📌', t: `${mk} Hinweis${mk > 1 ? 'e' : ''} für heute – stehen in der Tour bei den Patienten.`, f: `${mk} Tageshinweise bei Patienten` });
+  // Privat-Rechnungen
+  const fertig = live('rezepte').filter(r => !r.rechnungId && (rezeptInfo(r).rest <= 0 || r.abbruch) && rezDa(r).length && !isGKV(r));
+  if (fertig.length) it.push({ ic: '💶', t: `${fertig.length} Privatrezept${fertig.length > 1 ? 'e' : ''} fertig – Rechnung schreiben.`, a: 'tab', k: 'berichte', f: `${fertig.length} Privatrechnungen schreiben` });
+  const alt = live('rechnungen').filter(r => r.status !== 'bezahlt' && r.datum && diffDays(r.datum, td) > 21);
+  if (alt.length) it.push({ ic: '⏳', t: `${alt.length} Rechnung${alt.length > 1 ? 'en' : ''} länger als 3 Wochen offen (${eur(alt.reduce((s, r) => s + (r.summe || 0), 0))} €) – Zahlung prüfen.`, a: 'tab', k: 'berichte', f: `${alt.length} Privatrechnungen seit über 3 Wochen offen` });
+  // Sicherung
+  const ls = Math.max(VAULT?.lastDrive ? +new Date(VAULT.lastDrive) || 0 : 0, VAULT?.lastExport ? +new Date(VAULT.lastExport) || 0 : 0);
+  if (!ls || Date.now() - ls > 4 * 864e5) it.push({ ic: '☁️', t: 'Länger nicht synchronisiert – einmal ☁️ oben antippen.', a: 'gsync', f: 'Datensicherung/Sync ist überfällig' });
+  return it;
+}
+function buddyHTML(d, blocks) {
+  if (DB.settings.buddyAus) return '';
+  const td = today(), isT = d === td, hr = new Date().getHours(), vor = buddyVor();
+  const heute = blocks.length ? geplantAm(wd(d), d).filter(p => !p.iso) : [], vis = live('besuche').filter(v => v.datum === d);
+  const da = vis.filter(v => v.status === 'da').length, abg = vis.filter(v => v.status === 'abgesagt' || v.status === 'ausfall').length;
+  const items = buddyItems(d, blocks);
+  const gruss = d < td ? `Rückblick ${WTAG[parseISO(d).getDay()]}` : d > td ? `Vorschau ${WTAG[parseISO(d).getDay()]}` : hr < 11 ? `Moin${vor ? ' ' + esc(vor) : ''}! ☀️` : hr < 14 ? `Mahlzeit${vor ? ' ' + esc(vor) : ''}! 🥪` : hr < 18 ? `Endspurt${vor ? ', ' + esc(vor) : ''}! 💪` : `Feierabend${vor ? ', ' + esc(vor) : ''}! 🛋️`;
+  if (DB.settings.buddyZu === d) return `<div class="card buddy zu" data-a="buddyauf" style="cursor:pointer"><b>🤙 ${gruss}</b> <span class="mut">${heute.length ? `${heute.length} Patienten · ` : ''}${items.length ? `${items.length} Punkt${items.length > 1 ? 'e' : ''} offen` : 'alles erledigt'} · antippen</span></div>`;
+  // Plan
+  const einr = [...new Set(blocks.map(b => byId('einrichtungen', b.einrichtungId)?.name).filter(Boolean))], ende = buddyPlanEnde(blocks, d);
+  const sw = heute.filter(p => p.belastung).length;
+  let plan = '';
+  if (heute.length) plan = `<div class="bplan"><b>${heute.length} Patienten</b> · ${einr.map(esc).join(' → ')}${ende ? ` · letzter Termin ca. <b>${ende}</b>` : ''}${sw ? ` · ${sw} schwer 🏋` : ''}</div>`;
+  else if (!blocks.length) plan = `<div class="bplan">Heute keine Tour – ${d.slice(5) === '12-24' || d.slice(5) === '12-25' ? 'frohe Weihnachten! 🎄' : 'gönn dir was. Büro geht auch morgen noch.'}</div>`;
+  // Fortschritt / Tagesabschluss
+  let prog = '';
+  if (heute.length && (isT || d < td) && (da || abg)) {
+    const offen = heute.filter(p => !vis.some(v => v.patientId === p.id)), pc = Math.round((da + abg) / heute.length * 100);
+    prog = `<div class="bprog"><i style="width:${Math.min(100, pc)}%"></i></div><div class="mut">✓ ${da} behandelt${abg ? ` · ${abg} Absage/Ausfall` : ''}${offen.length ? ` · noch ${offen.length} offen` : ' · alle erledigt 🎉'}</div>`;
+    if (isT && hr >= 15 && offen.length && offen.length <= 6) items.unshift({ ic: '☑️', t: `Noch nicht abgehakt: ${offen.map(p => esc(p.kuerzel)).join(', ')}`, f: `${offen.length} Patienten heute noch nicht abgehakt` });
+  }
+  // Motivation
+  const mot = [];
+  const letzte = [...new Set(live('besuche').filter(v => v.status === 'da' && v.datum < d).map(v => v.datum))].sort().pop();
+  if (letzte) { const w = tagWerte(letzte); if (w.n) mot.push(`Letzter Tourtag (${TAGE[wd(letzte)]} ${de(letzte)}): <b>${w.n} Behandlungen</b> ≈ <b>${eur(w.anteil)} €</b> für dich.`); }
+  const mo = addDays(d, 1 - wd(d)), wNow = live('besuche').filter(v => v.status === 'da' && v.datum >= mo && v.datum <= d).length, wPrev = live('besuche').filter(v => v.status === 'da' && v.datum >= addDays(mo, -7) && v.datum <= addDays(d, -7)).length;
+  if (wNow && wPrev) mot.push(`Diese Woche bisher ${wNow} Behandlungen (letzte Woche bis ${TAGE[wd(d)]}: ${wPrev}).`);
+  try { const y = d.slice(0, 4), tot = stTage().filter(t => t.d.startsWith(y) && t.d <= d).reduce((s, t) => s + t.n, 0); if (tot > 100) { const ziel = Math.ceil((tot + 1) / 500) * 500; mot.push(ziel - tot <= 60 ? `🎯 Noch <b>${ziel - tot}</b> bis zur ${ziel.toLocaleString('de-DE')}. Behandlung ${y}!` : `${tot.toLocaleString('de-DE')} Behandlungen in ${y} – das ist eine ganze Kleinstadt in Bewegung.`); } } catch (e) {}
+  S.buddyFakten = { d, txt: buddyFakten(d, { heute, einr, ende, sw, da, abg, vis, items, mot, gruss }) };
+  const ki = DB.settings.buddyKi?.d === d ? DB.settings.buddyKi : null, kiBtn = DB.settings.kiKey ? `<div class="row" style="margin-top:8px;gap:6px">${ki ? '' : `<button class="btn sm pri" data-a="buddyki"${S.buddyLaden ? ' disabled' : ''}>${S.buddyLaden ? '✨ Buddy denkt nach …' : '✨ KI-Briefing'}</button>`}</div>` : '';
+  const kiBox = ki ? `<div class="bki"><div>${esc(ki.text).replace(/\n/g, '<br>')}</div><div class="row" style="margin-top:8px;gap:6px"><button class="btn sm pri" data-a="buddysprich">${S.buddySpricht ? '⏹ Stopp' : '🔊 Vorlesen'}</button><button class="btn sm" data-a="buddyki"${S.buddyLaden ? ' disabled' : ''}>${S.buddyLaden ? '…' : '↻ Neu'}</button><span class="mut grow" style="text-align:right;font-size:12px">KI · ${esc(ki.at || '')}${ki.ct != null ? ` · ca. ${eur(ki.ct)} ct` : ''}</span></div></div>` : '';
+  const spruch = BUDDY_SPRUCH[(parseISO(d).getDate() * 7 + parseISO(d).getMonth()) % BUDDY_SPRUCH.length];
+  return `<div class="card buddy"><div class="row" style="align-items:center"><h3 class="grow" style="margin:0;text-transform:none;font-size:18px;color:var(--ink)">🤙 ${gruss}</h3><button class="btn sm" data-a="buddyzu" data-d="${d}">👍 Alles klar</button></div>
+    ${plan}${prog}${kiBox}
+    ${items.length ? `<div class="bitems">${items.map(x => `<div class="bitem"${x.a ? ` data-a="${x.a}"${x.e != null ? ` data-e="${x.e}"` : ''}${x.k ? ` data-k="${x.k}"` : ''} style="cursor:pointer"` : ''}><span>${x.ic}</span><div class="grow">${x.t}</div>${x.a ? '<span class="mut">›</span>' : ''}</div>`).join('')}</div>` : `<div class="bitem"><span>✅</span><div class="grow">Keine offenen Punkte – sauber!</div></div>`}
+    ${mot.length ? `<div class="bmot">${mot.join('<br>')}</div>` : ''}
+    <div class="bspruch">💬 ${esc(spruch)}</div>${kiBtn}</div>`;
+}
+
+/* KI-Briefing: nur Zahlen & Stichworte – keine Namen, keine Kürzel, keine Diagnosen */
+function buddyFakten(d, x) {
+  const G = gSet(), strip = s => String(s).replace(/<[^>]+>/g, ''), now = new Date();
+  const lv = x.heute.length ? gLevel(x.heute.length, x.sw, G) : 'ok';
+  return [`Datum: ${WTAG[parseISO(d).getDay()]}, ${de(d, 1)}${d === today() ? ` · jetzt ${pad(now.getHours())}:${pad(now.getMinutes())} Uhr` : d > today() ? ' (Vorschau auf einen kommenden Tag)' : ' (Rückblick)'}`,
+    `Vorname des Therapeuten: ${buddyVor() || '–'}`,
+    x.heute.length ? `Tour: ${x.heute.length} Patienten · Einrichtungen in dieser Reihenfolge: ${x.einr.join(' → ')} · letzter Termin ca. ${x.ende || '?'} Uhr · ${x.sw} körperlich schwere Patienten (Transfer/Heben)` : 'Heute keine Tour geplant.',
+    x.heute.length ? `Belastung: ${lv === 'bad' ? 'ÜBER der eigenen Grenze' : lv === 'warn' ? 'knapp an der Grenze' : 'im grünen Bereich'} (seine Grenzen: ${G.maxTag} Patienten/Tag, ${G.maxSchwer} schwere/Tag)` : '',
+    x.da || x.abg ? `Fortschritt: ${x.da} behandelt, ${x.abg} Absagen/Ausfälle, ${Math.max(0, x.heute.length - x.da - x.abg)} noch offen` : '',
+    x.items.length ? 'Offene Punkte:\n' + x.items.map(i => '- ' + (i.f || strip(i.t))).join('\n') : 'Offene Punkte: keine',
+    x.mot.length ? 'Zahlen zur Motivation:\n' + x.mot.map(s => '- ' + strip(s)).join('\n') : ''].filter(Boolean).join('\n');
+}
+async function buddyKiLaden() {
+  const f = S.buddyFakten; if (!f || S.buddyLaden) return;
+  S.buddyLaden = true; render();
+  try {
+    const call = model => kiCall({ zweck: 'Buddy-Briefing', model, maxTokens: 900,
+      system: 'Du bist der Tages-Buddy eines mobilen Physiotherapeuten, der in Pflegeheimen arbeitet. Schreib ein kurzes, herzliches Tages-Briefing auf Deutsch, per du, locker und motivierend, gern mit einem Augenzwinkern, aber nicht albern. 4 bis 7 kurze Sätze, gut vorlesbar: keine Aufzählungszeichen, keine Emojis, Abkürzungen ausschreiben (z. B. „Verordnung“ statt „VO“, „Pflegedienstleitung“ statt „PDL“). Nenne zuerst das Wichtigste für heute (Fristen, Abgabe, Folgeverordnungen), dann kurz den Tagesplan, zum Schluss etwas Motivierendes. Ist die Belastung über oder an seiner Grenze, erinnere ihn freundlich an Pausen, Transfers nur mit Hilfe und daran, Neuaufnahmen auf die Warteliste zu setzen. Nutze nur die gelieferten Fakten, erfinde nichts dazu, keine medizinischen Ratschläge. Bei Rückblick oder Vorschau passe die Zeitform an.',
+      schema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'], additionalProperties: false },
+      content: [{ type: 'text', text: f.txt }] });
+    let res; try { res = await call('claude-haiku-5-5'); } catch (e) { if (/Schlüssel|Guthaben|Internet/.test(e.message)) throw e; res = await call(undefined); }
+    setSettings({ buddyKi: { d: f.d, text: String(res.text || '').trim(), at: new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }), ct: r2((S.kiLast || 0) * 95) } });
+  } catch (e) { toast('KI-Briefing: ' + (e.message || e), 6000); }
+  S.buddyLaden = false; render();
+}
+function buddySprich() {
+  const ss = window.speechSynthesis; if (!ss) return toast('Vorlesen wird auf diesem Gerät nicht unterstützt.');
+  if (S.buddySpricht) { ss.cancel(); S.buddySpricht = false; render(); return; }
+  const t = DB.settings.buddyKi?.text; if (!t) return;
+  const u = new SpeechSynthesisUtterance(t), v = ss.getVoices().filter(v => /^de/i.test(v.lang));
+  u.lang = 'de-DE'; if (v.length) u.voice = v.find(x => /google|neural|natural|premium/i.test(x.name)) || v[0]; u.rate = 1.02;
+  u.onend = u.onerror = () => { S.buddySpricht = false; render(); };
+  ss.cancel(); ss.speak(u); S.buddySpricht = true; render();
+}
+
+/* ---------- 📁 Dokumente & Vorlagen ---------- */
+const DOC_TPL = {
+  rahmen: { titel: 'Rahmenbedingungen für Einrichtungen', info: 'Leitfaden fürs Heim / die PDL – Kapazität, Aufnahme, Infektionsschutz, Rezepte', einr: true, text: `# Rahmenbedingungen & Behandlungsschwerpunkte
+## in der mobilen Physiotherapie · {einrichtung}
+**{name} | Physiotherapeut & sektoraler Heilpraktiker**
+*Fachliche Schwerpunkte: Evidenzbasierte aktive Physiotherapie, Sturzprophylaxe, neurologische Rehabilitation (KG-ZNS / PNF) & Manuelle Therapie*
+
+Um eine verlässliche, pünktliche und fachlich wirksame physiotherapeutische Versorgung Ihrer Bewohnerinnen und Bewohner dauerhaft zu gewährleisten, gelten ab {datum} folgende organisatorische und gesetzliche Rahmenbedingungen:
+
+### 1. Feste Besuchstage & Kapazitätsgrenze
+Die Behandlung findet an festen Einsatztagen ({tage}) mit einer maximalen Kapazität von **{kapazitaet} Bewohnerinnen und Bewohnern pro Tag** statt. Ist dieses Kontingent erreicht, kommen Neuaufnahmen auf eine **Warteliste** und werden in der Reihenfolge der Anmeldung berücksichtigt, sobald ein Platz frei wird.
+
+### 2. Behandlungsschwerpunkt & Arbeitsschutz (ArbSchG, LasthandhabV, BGW)
+Der therapeutische Fokus liegt auf aktiver, evidenzbasierter Mobilisation, Gangschule, Sturzprophylaxe sowie neurologischer Rehabilitation (KG-ZNS).
+Zum Schutz vor körperlicher Überlastung (Lastenhandhabungsverordnung, Empfehlungen der Berufsgenossenschaft für Gesundheitsdienst und Wohlfahrtspflege – BGW – zum rückengerechten Patiententransfer) werden neu aufgenommene Bewohner nur behandelt, wenn sie **kooperativ** sind und **mindestens mit leichter Unterstützung selbstständig aufstehen bzw. stehen** können. Für schwerstpflegebedürftige oder bettlägerige Bewohner ohne kontinuierliche Transfer-Unterstützung durch das Pflegepersonal können derzeit keine neuen Verordnungen angenommen werden. Notwendige Transfers (z. B. Bett – Rollstuhl) erfolgen gemeinsam mit einer Pflegekraft bzw. mit geeigneten Hilfsmitteln.
+
+### 3. Infektionsschutz & meldepflichtige Ausbrüche
+Zum Schutz aller Bewohner sowie zur Vermeidung von Krankheitsausfällen bitte ich bei gehäuften **Magen-Darm-/Durchfallerkrankungen oder Atemwegs-/Erkältungswellen** im Haus sowie bei einzelnen Bewohnern mit **bekannten ansteckenden Erkrankungen** um eine kurze **telefonische Vorabinformation unter {telefon}**, damit Schutzmaßnahmen getroffen oder Termine angepasst werden können.
+Aus Sicherheits- und Hygienegründen werden **keine isolierten Bewohner (ISO)** sowie keine Bewohner mit akuten ansteckenden Infektionskrankheiten behandelt. Die Behandlung wird nach Aufhebung der Isolation fortgesetzt.
+
+### 4. Vorbereitung zur Therapiezeit
+Die Regelbehandlungszeit für Krankengymnastik beträgt laut Heilmittel-Rahmenvertrag 15–25 Minuten am Patienten. Damit diese Zeit voll für die aktive Therapie genutzt werden kann, sollten die Bewohner zum vereinbarten Zeitfenster **wach, angekleidet und bereit** sein (Brille, Hörgerät, festes Schuhwerk, Gehhilfe). Schläft ein Bewohner oder wird er gerade pflegerisch versorgt, wird der Termin nach Möglichkeit innerhalb des Einsatzfensters verschoben.
+
+### 5. Beendigung bei fehlender Mitarbeit / wiederholten Absagen
+Eine wirksame Therapie setzt regelmäßige Teilnahme voraus. Lehnt ein Bewohner die Behandlung **dreimal in Folge** ab oder kommt es über einen längeren Zeitraum zu **regelmäßigen Absagen bzw. nur sehr eingeschränkter Mitarbeit** ohne schwerwiegenden medizinischen Grund, wird die laufende Verordnung aus therapeutischen und Kapazitätsgründen beendet und der verordnende Arzt informiert. Der Therapieplatz wird dann für Bewohner auf der Warteliste freigegeben.
+
+### 6. Rezeptverwaltung, Ansprechpartner & Abrechnungsdaten (GKV & PKV)
+- **Fester Ansprechpartner & Folgeverordnungen:** Die Einrichtung benennt je Wohnbereich eine feste Ansprechperson. Ich melde rechtzeitig (etwa 4 Behandlungen vor Ende), wenn eine Folgeverordnung benötigt wird; das zuständige Personal kümmert sich dann um die Anforderung beim Arzt, damit keine Therapiepausen entstehen.
+- **Formale Rezeptprüfung & Fristen:** Neue Verordnungen bitte erst nach kurzer Rücksprache und nur bei freiem Platz anfordern, damit die Frist für den Behandlungsbeginn (28 Tage, bei dringlichem Behandlungsbedarf 14 Tage) nicht verfällt. Verordnungen müssen im **Original** vorliegen und eine zur Besuchsstruktur passende Frequenz haben (z. B. 1–2x wöchentlich). Bitte vor der Übergabe prüfen, ob **„Hausbesuch: Ja“** angekreuzt ist und die **Arztunterschrift** vorhanden ist. **Unvollständig ausgestellte Verordnungen sowie Verordnungen mit abgelaufener Frist können nicht angenommen werden.**
+- **Zuzahlung & Rechnungsadresse:** Bitte bei neuen Kassenrezepten vorab klären, ob eine **Zuzahlungsbefreiung** (Kopie des Befreiungsausweises beilegen) oder eine **Zuzahlungspflicht** besteht. Bei zuzahlungspflichtigen Kassenpatienten und privat versicherten Bewohnern bitte unbedingt die aktuelle **Rechnungsadresse** angeben (Bewohner selbst / Angehörige / rechtliche Betreuung / Heimverwaltung).
+- **Unterschriften:** Die Behandlungen werden auf der Verordnung quittiert. Kann ein Bewohner nicht selbst unterschreiben, bestätigt eine Pflegekraft, ein Angehöriger oder die rechtliche Betreuung.
+
+**Vielen Dank für Ihre Unterstützung und die gute Zusammenarbeit!**
+Bei Rückfragen zur Warteliste, zu Verordnungen oder bei Infektionsfällen erreichen Sie mich direkt vor Ort auf Station oder telefonisch unter **{telefon}**.
+
+{ort}, {datum}
+___ {name} | Kenntnisnahme Einrichtung / PDL` },
+  ausfall: { titel: 'Vereinbarung zu Terminabsagen', info: 'Privat & Selbstzahler: Absage bis 24 Std. vorher, sonst Ausfallhonorar', text: `# Vereinbarung zu Terminabsagen
+## für Privat- und Selbstzahlerbehandlungen · {praxis}
+Patient/in: ________________________________________
+
+Die vereinbarten Behandlungstermine sind fest für Sie reserviert. Kann ein Termin nicht wahrgenommen werden, bitte ich um Absage **spätestens 24 Stunden vorher** – telefonisch, per SMS oder Messenger unter **{telefon}**.
+
+Bei nicht rechtzeitig abgesagten oder nicht wahrgenommenen Terminen kann ein **Ausfallhonorar von {ausfall} €** in Rechnung gestellt werden. Das gilt nicht, wenn Sie die Absage nicht zu vertreten haben (z. B. plötzliche Erkrankung, Krankenhausaufenthalt, Notfall) oder wenn der Termin kurzfristig anderweitig vergeben werden konnte. Ihnen bleibt der Nachweis vorbehalten, dass kein oder ein geringerer Ausfall entstanden ist.
+
+Ein Ausfallhonorar ist keine Behandlungsleistung und wird von privaten Krankenversicherungen und Beihilfestellen nicht erstattet.
+
+{ort}, {datum}
+___ Unterschrift Patient/in bzw. Vertreter/in | {name}` },
+  datenschutz: { titel: 'Datenschutzinformation (Art. 13 DSGVO)', info: 'Für deine Privat-, HP- und Selbstzahler-Patienten', text: `# Datenschutzinformation für Patientinnen und Patienten
+## nach Art. 13 Datenschutz-Grundverordnung (DSGVO)
+
+### 1. Verantwortlich
+{name} · {praxis} · {adresse} · Telefon {telefon}{email}
+
+### 2. Welche Daten und wofür?
+Ich verarbeite Ihre Stammdaten (Name, Anschrift, Geburtsdatum, Kontaktdaten, Kostenträger), Gesundheitsdaten (Diagnosen, Befunde, Verordnungen, Behandlungsdokumentation) sowie Abrechnungsdaten – ausschließlich zur Durchführung, Dokumentation und Abrechnung Ihrer Behandlung.
+
+### 3. Rechtsgrundlagen
+Art. 6 Abs. 1 lit. b DSGVO (Behandlungsvertrag), Art. 6 Abs. 1 lit. c DSGVO (gesetzliche Dokumentations- und Aufbewahrungspflichten) sowie Art. 9 Abs. 2 lit. h, Abs. 3 DSGVO i. V. m. § 22 BDSG (Gesundheitsversorgung durch eine Person, die der Schweigepflicht unterliegt).
+
+### 4. Wer erhält Ihre Daten?
+Nur wer sie für Behandlung und Abrechnung braucht oder wenn Sie eingewilligt haben: verordnende Ärztinnen und Ärzte (z. B. Therapieberichte), Kostenträger bzw. Rechnungsempfänger, das Pflegepersonal Ihrer Einrichtung im Rahmen der Versorgung sowie die Steuerberatung. Technische Dienstleister (z. B. verschlüsselte Datensicherung, Software) verarbeiten Daten nur nach meiner Weisung als Auftragsverarbeiter (Art. 28 DSGVO).
+
+### 5. Wie lange?
+Die Behandlungsdokumentation wird 10 Jahre nach Abschluss der Behandlung aufbewahrt (§ 630f BGB), Rechnungen nach den steuerrechtlichen Fristen. Danach werden die Daten gelöscht.
+
+### 6. Ihre Rechte
+Sie haben das Recht auf Auskunft (Art. 15), Berichtigung (Art. 16), Löschung, soweit keine Aufbewahrungspflicht besteht (Art. 17), Einschränkung der Verarbeitung (Art. 18), Datenübertragbarkeit (Art. 20) und Widerspruch (Art. 21). Eine Einwilligung können Sie jederzeit mit Wirkung für die Zukunft widerrufen (Art. 7 Abs. 3).
+Beschwerden richten Sie an die Aufsichtsbehörde: Die Landesbeauftragte für den Datenschutz Niedersachsen, Prinzenstraße 5, 30159 Hannover.
+
+### 7. Müssen Sie Ihre Daten angeben?
+Ohne die für Behandlung und Abrechnung erforderlichen Angaben ist eine Behandlung nicht möglich.
+
+{ort}, {datum}
+___ Zur Kenntnis genommen: Patient/in bzw. Vertreter/in | {name}` },
+};
+const docText = id => DB.settings.docs?.[id] ?? DOC_TPL[id].text;
+function docFill(id, o = {}) {
+  const st = DB.settings, e = byId('einrichtungen', o.eid);
+  const tage = e ? [...new Set(live('bloecke').filter(b => b.einrichtungId === e.id).map(b => b.tag))].sort().map(t => WTAG[t % 7]) : [];
+  const v = { name: st.name || '', praxis: st.praxis || st.name || '', telefon: st.tel || '', email: st.mail ? ' · E-Mail ' + st.mail : '', adresse: [st.strasse, st.plzort].filter(Boolean).join(', '),
+    datum: de(today(), 1), ort: (st.plzort || '').replace(/^\d+\s*/, '') || '________', einrichtung: e?.name || '________',
+    kapazitaet: e?.kapazitaet ? String(e.kapazitaet) : '[   ]', tage: tage.length ? tage.join(tage.length > 2 ? ', ' : ' und ') : 'nach Absprache', ausfall: st.ausfallEur ? eur(st.ausfallEur) : '[   ]' };
+  return docText(id).replace(/\{(\w+)\}/g, (m, k) => k in v ? v[k] : m);
+}
+function mdSegs(s) { // **fett**, *kursiv*
+  const out = []; let b = 0, i = 0;
+  for (const part of s.split(/(\*\*|\*)/)) { if (part === '**') { b ^= 1; continue; } if (part === '*') { i ^= 1; continue; } if (part) out.push({ t: part, b: !!b, i: !!i }); }
+  return out;
+}
+function renderDoc(id, o, dpi) {
+  const st = DB.settings, L = 22, R = 188, B = 282, pages = []; let pg = newPage(dpi), x = pg.x, y = 36;
+  docHead(x, st, L);
+  const brk = h => { if (y + h > B) { pages.push(pg.c); pg = newPage(dpi); x = pg.x; y = 20; } };
+  const para = (segs, pt, ind = 0, lhf = 1.42) => { const lh = pt * PT * lhf; for (const ln of wrapRich(x, segs, R - L - ind, pt)) { ln.forEach(w => { if (/^[,.;:!?)“]/.test(w.t)) w.sp = false; }); brk(lh); drawLines(x, [ln], L + ind, y, pt, lh); y += lh; } };
+  for (const raw of docFill(id, o).split('\n')) {
+    const s = raw.trimEnd();
+    if (s.startsWith('# ')) { setF(x, 15, { b: 1 }); x.textAlign = 'center'; x.fillText(s.slice(2), 105, y + 4); x.textAlign = 'left'; y += 10; }
+    else if (s.startsWith('## ')) { setF(x, 11, { i: 1 }); x.textAlign = 'center'; x.fillText(s.slice(3), 105, y); x.textAlign = 'left'; y += 9; }
+    else if (s.startsWith('### ')) { y += 2.5; brk(14); para([{ t: s.slice(4), b: true }], 11.5); y += 0.8; }
+    else if (s.startsWith('- ')) { brk(5); setF(x, 10.5); x.fillText('•', L + 1.5, y); para(mdSegs(s.slice(2)), 10.5, 6); y += 1.2; }
+    else if (s.startsWith('___')) { const [a, b2] = s.slice(3).split('|').map(t => t.trim()); y += 14; brk(12); x.beginPath(); x.moveTo(L, y); x.lineTo(L + 75, y); x.moveTo(R - 75, y); x.lineTo(R, y); x.stroke(); setF(x, 9); x.fillText(a || '', L, y + 4.5); x.fillText(b2 || '', R - 75, y + 4.5); y += 8; }
+    else if (!s) y += 2.6;
+    else para(mdSegs(s), 10.5);
+  }
+  pages.push(pg.c);
+  if (pages.length > 1) pages.forEach((c, i) => { const xx = c.getContext('2d'); xx.save(); xx.setTransform(1, 0, 0, 1, 0, 0); xx.scale(dpi / 25.4, dpi / 25.4); setF(xx, 8.5); xx.fillStyle = '#666'; xx.textAlign = 'center'; xx.fillText(`Seite ${i + 1} von ${pages.length}`, 105, 290); xx.restore(); });
+  return pages;
+}
+function docsHTML() {
+  const sel = S.doc?.id;
+  const head = `<div class="row" style="margin-bottom:10px">${backBtn()}<h2 class="grow" style="margin:0">📁 Dokumente & Vorlagen</h2></div>`;
+  if (!sel) return head + `<div class="card">${Object.entries(DOC_TPL).map(([k, d]) => `<div class="li" data-a="docopen" data-k="${k}" style="cursor:pointer"><span style="font-size:22px">📄</span><div class="grow"><b>${esc(d.titel)}</b>${DB.settings.docs?.[k] != null ? ' <span class="badge">angepasst</span>' : ''}<br><span class="mut">${esc(d.info)}</span></div><span class="mut">›</span></div>`).join('')}</div>
+    <div class="card mut">Behandlungsverträge und Quittungslisten findest du beim jeweiligen Patienten (Rezeptkarte / Vertrag). Die Vorlagen hier sind Entwürfe – bitte einmal rechtlich prüfen lassen.</div>`;
+  const d = DOC_TPL[sel], heime = live('einrichtungen').filter(e => e.typ !== 'hb');
+  if (d.einr && !S.doc.eid && heime[0]) S.doc.eid = heime[0].id;
+  const e = byId('einrichtungen', S.doc.eid), imgs = renderDoc(sel, S.doc, 100).map(c => `<img src="${c.toDataURL('image/png')}" style="width:100%;border:1px solid var(--line);border-radius:8px;background:#fff;margin-bottom:8px">`).join('');
+  return `<div class="row" style="margin-bottom:10px"><button class="btn sm" data-a="docback">← Zurück</button><h2 class="grow" style="margin:0">${esc(d.titel)}</h2></div>
+    ${d.einr ? `<div class="card"><label class="f"><span>Für Einrichtung</span><select data-ch="docein">${heime.map(h => `<option value="${h.id}"${h.id === S.doc.eid ? ' selected' : ''}>${esc(h.name)}</option>`).join('')}</select></label>
+      <div class="row" style="align-items:center"><span class="grow">Kapazität: <b>${e?.kapazitaet ? e.kapazitaet + ' Bewohner pro Tag' : 'noch nicht festgelegt'}</b></span><button class="btn sm" data-a="dockap">✎ Kapazität</button></div></div>` : ''}
+    ${sel === 'ausfall' ? `<div class="card row" style="align-items:center"><span class="grow">Ausfallhonorar: <b>${DB.settings.ausfallEur ? eur(DB.settings.ausfallEur) + ' €' : 'noch nicht festgelegt'}</b></span><button class="btn sm" data-a="docausfall">✎ Betrag</button></div>` : ''}
+    <div class="actions" style="position:static"><button class="btn pri grow" data-a="docpdf">📄 PDF</button><button class="btn" data-a="docprint">🖨 Drucken</button><button class="btn" data-a="docedit">✎ Text</button>${DB.settings.docs?.[sel] != null ? '<button class="btn" data-a="docreset">↺ Original</button>' : ''}</div>
+    ${imgs}`;
+}
+
+/* ---------- 💚 Gesundheit & eigene Grenzen ---------- */
+const G_DEF = { maxTag: 26, maxSchwer: 3, maxWoche: 100, maxStdWoche: 40 };
+const gSet = () => ({ ...G_DEF, ...(DB.settings.gesund || {}) });
+const BELAST = { transfer: 'Transfer nur mit Hilfe', schwer: 'schwer (viel Heben/bettlägerig)' };
+const G_TIPPS = ['Transfers nur mit Pflegekraft oder Hilfsmittel (Gleitmatte, Aufstehhilfe) – auch wenn es schneller ginge.', 'Plane eine echte Pause mit Essen ein – 15 Minuten im Auto zählen.', 'Neue Anfrage, aber der Tag ist voll? „Gern – ich setze sie auf die Warteliste.“ ist ein vollständiger Satz.', 'Bett hochfahren, nah ran, Knie statt Rücken: jede Behandlung, nicht nur bei schweren Patienten.', 'Viele Absagen heute? Nimm die Zeit als Puffer, nicht als Lücke zum Füllen.', 'Merkst du den Rücken wieder? Lieber eine Woche weniger aufnehmen als drei Wochen ausfallen.', 'Trink zwischendurch – im Heim ist es warm und trocken.'];
+function geplantAm(tag, d) { const m = new Map(); for (const b of live('bloecke').filter(b => b.tag === tag)) for (const p of blockPatients(b)) if (!d || !openUb(p.id, d)) m.set(p.id, p); return [...m.values()]; }
+function gLevel(n, s, G) { return n > G.maxTag || s > G.maxSchwer ? 'bad' : n >= G.maxTag * 0.92 || s === G.maxSchwer ? 'warn' : 'ok'; }
+function belastungHeute(d, blocks) {
+  if (!blocks.length) return '';
+  const G = gSet(), ps = geplantAm(wd(d), d).filter(p => !p.iso), n = ps.length, sw = ps.filter(p => p.belastung), lv = gLevel(n, sw.length, G);
+  const tipp = G_TIPPS[parseISO(d).getDate() % G_TIPPS.length];
+  const msg = lv === 'bad' ? `Über deiner Grenze${n > G.maxTag ? ` (${G.maxTag} Patienten)` : ''}${sw.length > G.maxSchwer ? ` – ${sw.length} schwere statt max. ${G.maxSchwer}` : ''}. Keine Neuaufnahmen an diesem Tag – Warteliste.` : lv === 'warn' ? 'Fast an deiner Grenze – heute niemanden zusätzlich einschieben.' : 'Im grünen Bereich.';
+  return `<div class="card" style="background:var(--${lv}bg, var(--pri2));border-color:transparent"><div class="row" style="align-items:center"><div class="grow"><b>${lv === 'ok' ? '💚' : lv === 'warn' ? '🟡' : '🔴'} Belastung: ${n} Patienten${sw.length ? ` · ${sw.length} schwer` : ''}</b><br><span class="mut" style="color:var(--ink)">${msg}</span>
+    ${sw.length ? `<br><span class="mut">Schwer: ${sw.map(p => esc(p.kuerzel)).join(', ')}</span>` : ''}<div class="mut" style="margin-top:4px">💡 ${esc(tipp)}</div></div><button class="btn sm" data-a="gesundset">⚙️</button></div></div>`;
+}
+function aufnahmeWarnung(p) {
+  const G = gSet(), out = [], e = byId('einrichtungen', p.einrichtungId);
+  for (const tag of [...new Set(live('bloecke').filter(b => (p.bloecke || []).includes(b.id)).map(b => b.tag))]) {
+    const ps = geplantAm(tag), n = ps.length, s = ps.filter(x => x.belastung).length;
+    if (n > G.maxTag) out.push(`${TAGE[tag]}: jetzt ${n} Patienten (deine Grenze ${G.maxTag})`);
+    if (p.belastung && s > G.maxSchwer) out.push(`${TAGE[tag]}: ${s} schwere Patienten (Grenze ${G.maxSchwer})`);
+    if (e?.kapazitaet) { const k = ps.filter(x => x.einrichtungId === e.id).length; if (k > Number(e.kapazitaet)) out.push(`${e.name} ${TAGE[tag]}: ${k} von max. ${e.kapazitaet}`); }
+  }
+  return out.length ? `⚠ Achtung, Grenze überschritten – ${out.join(' · ')}. Lieber auf „Warteliste“ setzen?` : '';
+}
+function isoKW(s) { const d = parseISO(s), t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const dn = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - dn); const y0 = new Date(Date.UTC(t.getUTCFullYear(), 0, 1)); return Math.ceil(((t - y0) / 864e5 + 1) / 7); }
+function gesundCard(R) {
+  const G = gSet(), WT = ['', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+  const plan = [1, 2, 3, 4, 5].map(t => { const ps = geplantAm(t); return { t, n: ps.length, s: ps.filter(p => p.belastung).length }; }).filter(x => x.n);
+  const ueber = R.tage.filter(t => t.n > G.maxTag); let serie = 0, best = 0; for (const t of R.tage) { serie = t.n > G.maxTag ? serie + 1 : 0; best = Math.max(best, serie); }
+  const wk = {}; for (const t of R.tage) { const k = `${t.d.slice(0, 4)}-${pad(isoKW(t.d))}`, x = wk[k] ||= { k, n: 0, h: 0, von: t.d }; x.n += t.n; x.h += stH(t, R.q); }
+  const W = Object.values(wk), top = [...W].sort((a, b) => b.n - a.n).slice(0, 3), zuviel = W.filter(w => w.n > G.maxWoche || w.h > G.maxStdWoche).length;
+  const last4 = W.slice(-4), avg4 = last4.length ? last4.reduce((s, w) => s + w.n, 0) / last4.length : 0;
+  return `<div class="card"><div class="row"><h3 class="grow" style="margin:0 0 8px">💚 Gesundheit & eigene Grenzen</h3><button class="btn sm" data-a="gesundset">⚙️ Grenzen</button></div>
+    <div class="mut" style="margin-bottom:6px">Deine Grenzen: max. ${G.maxTag} Patienten/Tag · ${G.maxSchwer} schwere/Tag · ${G.maxWoche} Behandlungen bzw. ${G.maxStdWoche} Std./Woche</div>
+    ${plan.length ? `<b>Aktueller Tourplan</b><div class="tiles" style="margin:6px 0 10px">${plan.map(x => { const lv = gLevel(x.n, x.s, G); return `<div class="tile" style="background:var(--${lv}bg, var(--pri2))"><span class="mut">${WT[x.t]}</span><b>${x.n} Pat.</b><span class="mut">${x.s} schwer · ${lv === 'ok' ? 'ok' : lv === 'warn' ? 'fast voll' : 'zu viel'}</span></div>`; }).join('')}</div>` : ''}
+    <b>Rückblick ${R.tage.length ? de(R.tage[0].d) + ' – ' + de(R.tage[R.tage.length - 1].d) : ''}</b>
+    <div class="tiles" style="margin:6px 0">
+      <div class="tile"><span class="mut">Tage über ${G.maxTag}</span><b>${ueber.length} von ${R.tage.length}</b><span class="mut">längste Serie ${best} Tage</span></div>
+      <div class="tile"><span class="mut">Wochen über Grenze</span><b>${zuviel} von ${W.length}</b><span class="mut">${G.maxWoche} Beh. oder ${G.maxStdWoche} Std.</span></div>
+      <div class="tile"><span class="mut">Letzte 4 Wochen</span><b>Ø ${Math.round(avg4)} Beh./Woche</b><span class="mut">${avg4 > G.maxWoche ? 'über deiner Grenze' : 'im Rahmen'}</span></div></div>
+    <div class="mut">Vollste Wochen: ${top.map(w => `KW ${w.k.slice(5)} (ab ${de(w.von)}): <b>${w.n}</b> Beh., ca. ${Math.round(w.h)} Std.`).join(' · ')}</div>
+    <p class="mut" style="margin:8px 0 0">Schwere Patienten markierst du im Patientenformular unter „Körperliche Belastung“. Neuaufnahmen über deiner Grenze lösen eine Warnung aus – dann lieber „Warteliste“.</p></div>`;
+}
+
+/* ---------- 📈 Statistik & Businessplan ---------- */
+const ST_EINR = [['dorea', 'Dorea', '#0f766e'], ['drk', 'DRK Fallingb.', '#1d4ed8'], ['walsrode', 'DRK Walsrode', '#a855f7'], ['schrieb', 'Schriebershof', '#d97706'], ['hb', 'Hausbesuche', '#db2777']];
+const ST_DEF = { moDoStart: '08:15', moDoFrueh: '15:45', moDoSpaet: '18:00', diFrStart: '08:45', diFrFrueh: '15:45', diFrSpaet: '16:45', bueroWoche: 0, privatBE: 55, wochen: 46, bbg: 101400, drvProz: 18.6, drvMonat: 360, mehrPrivat: 0 };
+const stSet = () => ({ ...ST_DEF, ...(DB.settings.stat || {}) });
+const stHist = () => live('statistik').find(x => x.typ === 'praxis-historie');
+const stGrp = d => [1, 4].includes(wd(d)) ? 'moDo' : 'diFr';
+const eur0 = x => Math.round(Number(x) || 0).toLocaleString('de-DE');
+function einrKey(p) {
+  const e = byId('einrichtungen', p?.einrichtungId), n = (e?.name || '').toLowerCase();
+  if (!e || e.typ === 'hb' || /hausbes|privat/.test(n)) return 'hb';
+  if (n.includes('dorea')) return 'dorea'; if (n.includes('walsrode')) return 'walsrode'; if (n.includes('schrieb')) return 'schrieb';
+  if (n.includes('drk') || n.includes('fallingb')) return 'drk'; return 'hb';
+}
+/* Tage: Historie (Tagesbögen) + danach die abgehakten Besuche aus der App */
+function stTage() {
+  const H = stHist(), out = (H?.tage || []).map(t => ({ d: t.d, e: t.e, n: Object.values(t.e).reduce((s, x) => s + x, 0), hist: 1 }));
+  const last = out.length ? out[out.length - 1].d : '0000', m = new Map(), td = today();
+  for (const v of live('besuche')) {
+    if (v.status !== 'da' || v.hist || v.datum <= last || v.datum > td) continue;
+    const k = einrKey(byId('patienten', v.patientId)), t = m.get(v.datum) || { d: v.datum, e: {}, n: 0 };
+    t.e[k] = (t.e[k] || 0) + 1; t.n++; m.set(v.datum, t);
+  }
+  return [...out, ...[...m.values()].sort((a, b) => a.d < b.d ? -1 : 1)];
+}
+function stQuant(tage) {
+  const q = {};
+  for (const g of ['moDo', 'diFr']) { const v = tage.filter(t => stGrp(t.d) === g).map(t => t.n).sort((a, b) => a - b); q[g] = v.length > 4 ? [v[Math.floor(v.length * .1)], v[Math.floor(v.length * .9)]] : [15, 28]; }
+  return q;
+}
+/* Arbeitszeit eines Tages (von zu Hause los bis zurück): ruhige Tage = „früh“, volle Tage = „spät“ */
+function stH(t, q) {
+  const ov = DB.settings.arbeitszeit?.[t.d]; if (ov) return Number(ov);
+  const st = stSet(), g = stGrp(t.d), [lo, hi] = q[g], f = hi > lo ? Math.min(1, Math.max(0, (t.n - lo) / (hi - lo))) : .5;
+  const end = t2m(st[g + 'Frueh']) + f * (t2m(st[g + 'Spaet']) - t2m(st[g + 'Frueh']));
+  return Math.max(0, (end - t2m(st[g + 'Start'])) / 60);
+}
+const ST_HM = { KG: 'L-KG', ZNS: 'L-ZNS', MT: 'L-MT' }, ST_HB = { HB: 'L-HB', HBH: 'L-HBS', HBW: 'L-HBW' };
+function stZeileWert(a) {
+  const L = id => { const l = byId('leistungen', id); return l ? gkvAm(l, '2026-06-01') : 0; };
+  return a.n * (L(ST_HM[a.hm] || 'L-KG') + L(ST_HB[a.hb] || 'L-HBS')) + (a.bl ? L('L-PD') : 0) + L('L-UEM');
+}
+function stAbgaben() {
+  const H = stHist(), st = DB.settings, f = (1 - Number(st.opticaProz) / 100) * Number(st.provision) / 100, M = {};
+  for (const a of H?.abgaben || []) { const x = M[a.m] ||= { m: a.m, vo: 0, n: 0, g: 0, hb: 0 }; x.vo++; x.n += a.n; x.g += stZeileWert(a); if (a.hb === 'HB') x.hb += a.n; }
+  const appM = new Set(live('rezepte').filter(r => r.abgegebenAm && isGKV(r)).map(r => r.abgegebenAm.slice(0, 7)));
+  for (const ym of appM) if (!M[ym]) { const mm = monatsAbschluss(ym); M[ym] = { m: ym, vo: mm.rows.length, n: mm.einheiten, g: mm.G, hb: 0, app: 1, anteil: mm.anteil }; }
+  for (const x of Object.values(M)) { x.g = r2(x.g); if (x.anteil == null) x.anteil = r2(x.g * f); x.aus = H?.auszahlungsMonat?.[x.m] || ymAdd(x.m, Number(st.auszahlungMonate) || 2); }
+  return Object.values(M).sort((a, b) => a.m < b.m ? -1 : 1);
+}
+function stRechne() {
+  const H = stHist(), st = stSet(), tage = stTage(), q = stQuant(tage), ab = stAbgaben(), fix = Number(H?.fixum) || 1324;
+  const mon = {};
+  for (const t of tage) { const x = mon[t.d.slice(0, 7)] ||= { m: t.d.slice(0, 7), tage: 0, n: 0, h: 0, e: {}, wt: {} }; x.tage++; x.n += t.n; x.h += stH(t, q); for (const [k, v] of Object.entries(t.e)) x.e[k] = (x.e[k] || 0) + v; }
+  const months = Object.values(mon).sort((a, b) => a.m < b.m ? -1 : 1);
+  const wt = {}; for (const t of tage) { const w = wd(t.d), x = wt[w] ||= { n: 0, tage: 0, h: 0 }; x.n += t.n; x.tage++; x.h += stH(t, q); }
+  // Werte je Behandlung
+  const hAb = ab.filter(x => !x.app), gkvBE = hAb.length ? hAb.reduce((s, x) => s + x.anteil, 0) / hAb.reduce((s, x) => s + x.n, 0) : 27;
+  const re = H?.privat?.rechnungen || [], privatU = r2(re.reduce((s, x) => s + x, 0));
+  const kosten = (H?.kosten || []).reduce((s, k) => s + k[1], 0), kq = privatU ? kosten / privatU : 0;
+  const privatNetBE = Number(st.privatBE) * (1 - kq);
+  const nGes = tage.reduce((s, t) => s + t.n, 0), full = months.filter(x => x.m < today().slice(0, 7)), base = full.length ? full : months, beJahr = base.reduce((s, x) => s + x.n, 0) / (base.length || 1) * 12;
+  const qPriv = beJahr ? Math.min(.9, (privatU / Number(st.privatBE)) / beJahr) : 0;
+  const wertBE = (1 - qPriv) * gkvBE + qPriv * privatNetBE;
+  const buero = Number(st.bueroWoche) * 52 / 12;
+  for (const x of months) { x.hGes = x.h + buero; x.wert = x.n * wertBE; x.stunde = x.hGes ? x.wert / x.hGes : 0; }
+  // Auszahlungen Soll / Ist
+  const ist = H?.auszahlungen || {}, soll = {};
+  for (const x of ab) soll[x.aus] = (soll[x.aus] || 0) + x.anteil;
+  const pm = [...new Set([...Object.keys(ist), ...Object.keys(soll)])].sort();
+  const pay = pm.map(m => ({ m, soll: soll[m] || 0, ist: ist[m]?.brutto ?? null, netto: ist[m]?.netto ?? null, ab: ab.filter(x => x.aus === m).map(x => x.m) }));
+  const both = pay.filter(p => p.soll > 0 && p.ist != null), kumS = both.reduce((s, p) => s + p.soll, 0), kumI = both.reduce((s, p) => s + p.ist, 0);
+  const offen = pay.filter(p => p.ist == null && p.soll > 0);
+  // Jahr 2026
+  const y = '2026', istY = pay.filter(p => p.m.startsWith(y) && p.ist != null).reduce((s, p) => s + p.ist, 0);
+  const offY = offen.filter(p => p.m.startsWith(y)).reduce((s, p) => s + Math.max(fix, p.soll), 0);
+  const anst = istY + offY, gewinn = privatU - kosten;
+  const drvRaum = Math.max(0, Number(st.bbg) - anst), drvSoll = Math.min(Math.max(0, gewinn), drvRaum) * Number(st.drvProz) / 100, drvIst = Number(st.drvMonat) * 12;
+  const hGes = months.reduce((s, x) => s + x.hGes, 0), wertGes = months.reduce((s, x) => s + x.wert, 0);
+  return { H, st, tage, q, ab, months, wt, gkvBE, privatU, kosten, kq, privatNetBE, qPriv, wertBE, pay, kumS, kumI, offen, istY, offY, anst, gewinn, drvRaum, drvSoll, drvIst, nGes, beJahr, hGes, wertGes, fix, re };
+}
+function statistikHTML() {
+  const head = `<div class="row" style="margin-bottom:10px">${backBtn()}<h2 class="grow" style="margin:0">📈 Statistik 2026</h2><button class="btn sm" data-a="statset">⚙️ Annahmen</button></div>`;
+  const imp = `<label class="btn sm" style="display:inline-block">📥 Historie-Datei einlesen<input type="file" accept=".json,application/json" data-ch="histimp" style="display:none"></label>`;
+  if (!stHist() && !live('besuche').some(v => v.status === 'da')) return head + `<div class="card"><h3>Noch keine Daten</h3><p class="mut">Lies die Datei <b>statistik_2026.json</b> ein (Tagesbögen, Abgabelisten, Auszahlungen, Rechnungen – ohne Patientennamen). Sie wird verschlüsselt gespeichert und mit synchronisiert.</p>${imp}</div>`;
+  const R = stRechne(), st = R.st;
+  const tile = (l, v, s) => `<div class="tile"><span class="mut">${l}</span><b>${v}</b>${s ? `<span class="mut">${s}</span>` : ''}</div>`;
+  const maxN = Math.max(1, ...R.months.map(x => x.n));
+  const bars = `<div class="sbars">${R.months.map(x => `<div class="sbar" title="${ymLabel(x.m)}: ${x.n}"><span class="sv">${x.n}</span><div class="sstack" style="height:${Math.round(x.n / maxN * 100)}%">${ST_EINR.filter(([k]) => x.e[k]).map(([k, , c]) => `<i style="flex:${x.e[k]};background:${c}"></i>`).join('')}</div><span class="sl">${MONATE[Number(x.m.slice(5)) - 1].slice(0, 3)}</span></div>`).join('')}</div>
+    <div class="slegend">${ST_EINR.map(([k, l, c]) => `<span><i style="background:${c}"></i>${l}</span>`).join('')}</div>`;
+  const T = (rows, cls = '') => `<div class="mx ${cls}"><table>${rows}</table></div>`;
+  const monT = T(`<thead><tr><th class="lab">Monat</th><th>Tage</th><th>Beh.</th><th>Ø/Tag</th><th>Std.</th><th>Beh./Std.</th><th>Wert*</th><th>€/Std.*</th></tr></thead><tbody>
+    ${R.months.map(x => `<tr><td class="lab">${ymLabel(x.m)}</td><td>${x.tage}</td><td><b>${x.n}</b></td><td>${(x.n / x.tage).toLocaleString('de-DE', { maximumFractionDigits: 1 })}</td><td>${eur0(x.hGes)}</td><td>${(x.n / (x.hGes || 1)).toLocaleString('de-DE', { maximumFractionDigits: 1 })}</td><td>${eur0(x.wert)} €</td><td><b>${eur0(x.stunde)} €</b></td></tr>`).join('')}
+    <tr class="c-sum"><td class="lab"><b>Gesamt</b></td><td>${R.tage.length}</td><td><b>${R.nGes}</b></td><td>${(R.nGes / (R.tage.length || 1)).toLocaleString('de-DE', { maximumFractionDigits: 1 })}</td><td>${eur0(R.hGes)}</td><td>${(R.nGes / (R.hGes || 1)).toLocaleString('de-DE', { maximumFractionDigits: 1 })}</td><td>${eur0(R.wertGes)} €</td><td><b>${eur0(R.wertGes / (R.hGes || 1))} €</b></td></tr></tbody>`);
+  const einrT = T(`<thead><tr><th class="lab">Monat</th>${ST_EINR.map(([, l]) => `<th>${l}</th>`).join('')}</tr></thead><tbody>
+    ${R.months.map(x => `<tr><td class="lab">${ymLabel(x.m)}</td>${ST_EINR.map(([k]) => `<td>${x.e[k] || '–'}</td>`).join('')}</tr>`).join('')}
+    <tr class="c-sum"><td class="lab"><b>Anteil</b></td>${ST_EINR.map(([k]) => { const s = R.months.reduce((a, x) => a + (x.e[k] || 0), 0); return `<td>${R.nGes ? Math.round(s / R.nGes * 100) : 0} %</td>`; }).join('')}</tr></tbody>`);
+  const WT = ['', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+  const wtCard = `<div class="row" style="gap:6px;flex-wrap:wrap">${Object.entries(R.wt).sort().map(([w, x]) => tile(WT[w], (x.n / x.tage).toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' Beh.', `${x.tage} Tage · Ø ${(x.h / x.tage).toLocaleString('de-DE', { maximumFractionDigits: 1 })} h`)).join('')}</div>`;
+  const abT = T(`<thead><tr><th class="lab">Abgabe</th><th>Rezepte</th><th>Einh.</th><th>davon HB</th><th>Umsatz</th><th>Anteil</th><th>Auszahl.</th></tr></thead><tbody>
+    ${R.ab.map(x => `<tr><td class="lab">${ymLabel(x.m)}${x.app ? ' <span class="badge">App</span>' : ''}</td><td>${x.vo}</td><td>${x.n}</td><td>${x.hb || '–'}</td><td>${eur0(x.g)} €</td><td><b>${eur0(x.anteil)} €</b></td><td>Ende ${MONATE[Number(x.aus.slice(5)) - 1].slice(0, 3)}${x.aus.slice(0, 4) !== '2026' ? ' ' + x.aus.slice(2, 4) : ''}</td></tr>`).join('')}</tbody>`);
+  const payT = T(`<thead><tr><th class="lab">Ausgezahlt Ende</th><th>für Abgabe</th><th>erwartet</th><th>brutto</th><th>netto</th><th>Diff.</th></tr></thead><tbody>
+    ${R.pay.map(p => `<tr><td class="lab">${ymLabel(p.m)}</td><td>${p.ab.map(m => MONATE[Number(m.slice(5)) - 1].slice(0, 3)).join(', ') || '–'}</td><td>${p.soll ? eur0(p.soll) + ' €' : '–'}</td><td>${p.ist != null ? '<b>' + eur0(p.ist) + ' €</b>' : '<span class="badge b-warn">offen</span>'}</td><td>${p.netto != null ? eur0(p.netto) + ' €' : '–'}</td><td>${p.ist != null && p.soll ? `${p.ist - p.soll >= 0 ? '+' : ''}${eur0(p.ist - p.soll)}` : ''}</td></tr>`).join('')}
+    <tr class="c-sum"><td class="lab"><b>Summe (Monate mit Abgabe)</b></td><td></td><td>${eur0(R.kumS)} €</td><td><b>${eur0(R.kumI)} €</b></td><td></td><td>${R.kumS ? ((R.kumI / R.kumS - 1) * 100).toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' %' : ''}</td></tr></tbody>`);
+  const delta = Number(st.mehrPrivat) * Number(st.wochen) * (R.privatNetBE - R.gkvBE);
+  const steig = 1 + Number(DB.settings.steigProz) / 100;
+  const gkv27 = R.beJahr * (1 - R.qPriv) * R.gkvBE * steig, priv27 = R.privatU - R.kosten;
+  return head + `
+  <div class="card"><h3>Jahr 2026 auf einen Blick</h3><div class="tiles">
+    ${tile('Behandlungen', R.nGes.toLocaleString('de-DE'), `${R.tage.length} Arbeitstage · ${R.months.length} Monate`)}
+    ${tile('Anstellung brutto', eur0(R.anst) + ' €', `ausgezahlt ${eur0(R.istY)} € + offen ${eur0(R.offY)} €`)}
+    ${tile('Selbstständig Gewinn', eur0(R.gewinn) + ' €', `Umsatz ${eur0(R.privatU)} € − Kosten ${eur0(R.kosten)} €`)}
+    ${tile('Zusammen', eur0(R.anst + R.gewinn) + ' €', 'vor Steuern & Sozialabgaben')}
+    ${tile('Wert je Stunde*', eur0(R.wertGes / (R.hGes || 1)) + ' €', `${eur0(R.hGes)} Std. ${Number(st.bueroWoche) ? 'inkl. Büro' : 'Tour, ohne Büro'}`)}
+    ${tile('Behandlungen je Stunde', (R.nGes / (R.hGes || 1)).toLocaleString('de-DE', { maximumFractionDigits: 1 }), 'inkl. Fahrten')}</div></div>
+  <div class="card"><h3>Behandlungen pro Monat</h3>${bars}</div>
+  <div class="card"><h3>Monate</h3>${monT}<p class="mut" style="margin:6px 0 0">* Wert = Behandlungen × ${eur(R.wertBE)} € (Kasse ${eur(R.gkvBE)} € dein Anteil · Privat ${eur(R.privatNetBE)} € nach Kosten · Privatanteil ca. ${Math.round(R.qPriv * 100)} %). Stunden: von zu Hause los bis zurück – ruhige Tage früher, volle Tage später (⚙️ Annahmen).</p></div>
+  <div class="card"><h3>Einrichtungen</h3>${einrT}</div>
+  <div class="card"><h3>Wochentage</h3>${wtCard}</div>
+  ${gesundCard(R)}
+  <div class="card"><h3>Abgegebene Rezepte (Kasse)</h3>${abT}<p class="mut" style="margin:6px 0 0">Umsatz nach deiner Preisliste inkl. 1,40 € je Rezept, Anteil = ${DB.settings.provision} % nach ${DB.settings.opticaProz} % Optica.</p></div>
+  <div class="card"><h3>Auszahlung: erwartet und tatsächlich</h3>${payT}
+    ${R.offen.length ? `<p style="margin:8px 0 0"><b>Noch offen:</b> ${R.offen.map(p => `Ende ${ymLabel(p.m)} ca. <b>${eur0(p.soll)} €</b>`).join(' · ')}</p>` : ''}
+    <p class="mut" style="margin:6px 0 0">Fixum ${eur0(R.fix)} € ist Vorschuss. Einzelne Monate schwanken, wenn Optica später zahlt – entscheidend ist die Summe.</p></div>
+  <div class="card"><h3>Privat oder Kasse – was bringt dir eine Behandlung?</h3><div class="tiles">
+    ${tile('Kassenpatient', eur(R.gkvBE) + ' €', `${DB.settings.provision} % nach Optica`)}
+    ${tile('Privatpatient', eur(R.privatNetBE) + ' €', `${eur(st.privatBE)} € − ${Math.round(R.kq * 100)} % Kosten`)}
+    ${tile('Unterschied', '+' + eur(R.privatNetBE - R.gkvBE) + ' €', 'je Behandlung')}</div>
+    <div class="row" style="margin-top:10px;align-items:center"><button class="btn sm" data-a="stmp" data-d="-1">−</button><b style="min-width:2ch;text-align:center">${st.mehrPrivat}</b><button class="btn sm" data-a="stmp" data-d="1">+</button><span class="grow">Privatbehandlungen pro Woche <b>statt</b> Kasse → <b style="color:var(--pri)">${delta >= 0 ? '+' : ''}${eur0(delta)} € im Jahr</b> (${st.wochen} Arbeitswochen), ohne mehr Stunden.</span></div>
+    <p class="mut" style="margin:6px 0 0">${R.re.length} Rechnungen 2026 · Ø ${eur(R.privatU / (R.re.length || 1))} € · Privat-Umsatz ${eur0(R.privatU)} €</p></div>
+  <div class="card"><h3>Prognose 2027 (gleiche Arbeitsmenge)</h3><div class="tiles">
+    ${tile('Anstellung', eur0(gkv27) + ' €', `+${eur(DB.settings.steigProz)} % GKV-Preise`)}
+    ${tile('Selbstständig', eur0(priv27 + delta) + ' €', Number(st.mehrPrivat) ? `inkl. ${st.mehrPrivat} Privat/Woche mehr` : 'wie 2026')}
+    ${tile('Zusammen', eur0(gkv27 + priv27 + delta) + ' €', 'vor Steuern')}</div>
+    <p class="mut" style="margin:6px 0 0">Grob gerechnet: Behandlungen hochgerechnet auf 12 Monate (${eur0(R.beJahr)} im Jahr aus den abgeschlossenen Monaten, Urlaub/Krankheit wie 2026). Die neue Zuzahlung (15 €) ändert deinen Anteil kaum.</p></div>
+  <div class="card"><h3>Kosten & Rentenversicherung</h3>
+    <table class="vl">${(R.H?.kosten || []).map(k => `<tr><td>${esc(k[0])}</td><td style="text-align:right">${eur(k[1])} €</td></tr>`).join('')}<tr><td><b>Betriebsausgaben 2026</b></td><td style="text-align:right"><b>${eur(R.kosten)} €</b></td></tr></table>
+    <p style="margin:10px 0 0">Beitragsbemessungsgrenze ${eur0(st.bbg)} € − Anstellung ca. ${eur0(R.anst)} € = Spielraum <b>${eur0(R.drvRaum)} €</b>. Beitrag darauf ca. <b>${eur0(R.drvSoll)} €</b> (${eur(st.drvProz)} %), gezahlt ca. <b>${eur0(R.drvIst)} €</b> (${eur0(st.drvMonat)} €/Monat)${R.drvIst - R.drvSoll > 100 ? ` → möglicherweise <b style="color:var(--pri)">${eur0(R.drvIst - R.drvSoll)} € zu viel</b>. Bitte mit der DRV klären.` : '.'}</p></div>
+  <div class="row" style="margin:4px 0 16px">${imp}</div>`;
+}
+
 const SUB = {
   sync: () => `<div class="row" style="margin-bottom:10px">${backBtn()}<h2 class="grow" style="margin:0">Sync & Sicherung</h2></div>
     <div class="card"><h3>☁️ Automatisch über Google Drive</h3>
@@ -1861,12 +2448,12 @@ const SUB = {
     <div class="li" data-a="autolock" style="cursor:pointer"><span>⏱️</span><div class="grow">Auto-Sperre nach ${DB.settings.autolock || 15} Min. ohne Bedienung</div></div></div>`,
   ki: () => {
     const st = DB.settings;
-    return `<div class="row" style="margin-bottom:10px">${backBtn()}<h2 class="grow" style="margin:0">🤖 KI-Rezepterkennung</h2></div>
+    return `<div class="row" style="margin-bottom:10px">${backBtn()}<h2 class="grow" style="margin:0">🤖 KI (Claude)</h2></div>
     <div class="card"><p>${st.kiKey ? '✓ API-Schlüssel ist hinterlegt (verschlüsselt gespeichert, wird mit synchronisiert).' : 'Noch kein API-Schlüssel. Konto bei <b>platform.claude.com</b> anlegen, Guthaben aufladen, unter „API keys“ einen Schlüssel erstellen und hier einfügen.'}</p>
       <div class="row"><button class="btn pri" data-a="kikey">${st.kiKey ? 'Schlüssel ändern' : 'Schlüssel eintragen'}</button>${st.kiKey ? '<button class="btn" data-a="kitest">Verbindung testen</button>' : ''}</div></div>
     <div class="card"><h3>Modell</h3><div class="seg"><button class="${(st.kiModel || KI_MODEL) === 'claude-sonnet-5-5' ? 'on' : ''}" data-a="kimodel" data-k="claude-sonnet-5-5">Sonnet 5.5 · genauer</button><button class="${st.kiModel === 'claude-haiku-5-5' ? 'on' : ''}" data-a="kimodel" data-k="claude-haiku-5-5">Haiku 5.5 · günstiger</button></div>
       <p class="mut">Für Handschrift empfehle ich Sonnet. Kosten mit Sonnet: grob 1–3 Cent pro Foto.</p>
-      <p class="mut">Bisher: <b>${st.kiN || 0}</b> Scans · geschätzt <b>${eur((st.kiUsd || 0) * 0.95)} €</b> (Schätzung aus den gemeldeten Tokens, maßgeblich ist die Abrechnung bei Anthropic).</p></div>
+      </div>${kiKostenHTML()}
     <div class="card"><h3>Datenschutz</h3><label class="cb"><input type="checkbox" data-ch="kischw"${schwaerzenAn() ? ' checked' : ''}> Vor dem Senden schwärzen (empfohlen): Beim Rezept liegt automatisch ein Balken über dem Patientenfeld, bei Bericht-Fotos setzt du ihn selbst. Den Namen trägst du dann im Prüffenster ein.</label>
       <p class="mut">Das Foto geht direkt von deinem Gerät an die Claude-API von Anthropic und wird in der App nicht gespeichert – nur die erkannten Daten. Für die API gilt der Auftragsverarbeitungsvertrag (DPA) von Anthropic als Teil der Nutzungsbedingungen; API-Inhalte werden nicht fürs Training verwendet. Gesundheitsdaten unterliegen trotzdem Art. 9 DSGVO und der Schweigepflicht (§ 203 StGB) – deshalb Namen schwärzen. Bei GKV-Patienten der Praxis im Zweifel mit der Praxis bzw. dem Datenschutzbeauftragten abstimmen.</p></div>`;
   },
@@ -2081,7 +2668,7 @@ const A = {
   scan: async d => { if (!kiReady()) return; const files = await pickImages(); const x = await scanFlow(files, true); if (x) openScanReview(x, d.id); },
   histscan: async d => { if (!kiReady()) return; const files = await pickImages(); if (!files.length) return;
     const done = busy('KI liest die Karteikarte … (ca. 20–60 Sek.)');
-    try { const imgs = []; for (const f of files) imgs.push(await prepImage(f)); const x = await kiCall({ system: kartePrompt(), schema: KARTE_SCHEMA, content: [...imgs.map(imgBlock), { type: 'text', text: 'Bitte alle Behandlungsdaten der Karte auslesen.' }] }); done(); openKarteReview(x, d.id); }
+    try { const imgs = []; for (const f of files) imgs.push(await prepImage(f)); const x = await kiCall({ zweck: 'Karteikarte', system: kartePrompt(), schema: KARTE_SCHEMA, content: [...imgs.map(imgBlock), { type: 'text', text: 'Bitte alle Behandlungsdaten der Karte auslesen.' }] }); done(); openKarteReview(x, d.id); }
     catch (e) { done(); toast('🤖 ' + (e.message || e), 7000); } },
   berimp: d => berImport(d.id),
   bslernen: () => bsLernen(),
@@ -2142,6 +2729,41 @@ const A = {
     { k: 'provision', l: 'Dein Anteil am Netto der Praxis (%)', t: 'number' }, { k: 'auszahlungMonate', l: 'Auszahlung nach … Monaten', t: 'number' }, { k: 'opticaProz', l: 'Optica-Gebühr (% vom Kassenanteil)', t: 'number' },
     { k: 'zzFixAlt', l: 'Zuzahlung je Verordnung bisher (€)', t: 'number' }, { k: 'zzAb', l: 'Neue Zuzahlung für Verordnungen ab', t: 'date' }, { k: 'zzFixNeu', l: 'Zuzahlung je Verordnung neu (€)', t: 'number' }],
     onSave: v => setSettings(v) }),
+  dikmic: () => diktatMic(),
+  dikki: d => { if (REC_AN) { REC_AN = false; REC?.stop(); } berichtKi(d.m); },
+  dikundo: () => { if (!S.draft._vorKi) return; S.draft.felder = { ...S.draft._vorKi }; delete S.draft._vorKi; render(); toast('↶ Vorheriger Stand wiederhergestellt'); },
+  dikclr: () => { if (REC_AN) { REC_AN = false; REC?.stop(); } diktatSet(''); render(); },
+  buddyki: () => buddyKiLaden(),
+  buddysprich: () => buddySprich(),
+  buddyzu: d => { setSettings({ buddyZu: d.d }); render(); },
+  buddyauf: () => { setSettings({ buddyZu: '' }); render(); },
+  buddyaus: () => { setSettings({ buddyAus: !DB.settings.buddyAus }); render(); toast(DB.settings.buddyAus ? 'Buddy ausgeschaltet' : 'Buddy ist wieder da 🤙'); },
+  opendocs: () => { S.doc = null; openView({ type: 'docs' }); },
+  docopen: d => { S.doc = { id: d.k }; render(false); },
+  docback: () => { S.doc = null; render(false); },
+  docpdf: async () => { const d = DOC_TPL[S.doc.id], e = byId('einrichtungen', S.doc.eid); await deliverPdf(renderDoc(S.doc.id, S.doc, 200), `${d.titel.replace(/[^\wäöüÄÖÜß]+/g, '_')}${d.einr && e ? '_' + e.name.replace(/[^\wäöüÄÖÜß]+/g, '_') : ''}_${stamp()}.pdf`, false); },
+  docprint: () => printCanvases(renderDoc(S.doc.id, S.doc, 220)),
+  docedit: () => { const id = S.doc.id; openForm({ title: 'Text bearbeiten', obj: { txt: docText(id) }, fields: [
+    { t: 'html', html: '<p class="mut"># Titel · ## Untertitel · ### Abschnitt · - Aufzählung · **fett** · *kursiv* · ___ links | rechts = Unterschriftszeilen.<br>Platzhalter: {name} {praxis} {telefon} {einrichtung} {kapazitaet} {tage} {datum} {ort} {ausfall}</p>' },
+    { k: 'txt', l: 'Text', t: 'textarea' }], onSave: v => { setSettings({ docs: { ...(DB.settings.docs || {}), [id]: v.txt } }); } }); setTimeout(() => { const t = document.querySelector('.sheet textarea'); if (t) t.style.minHeight = '60vh'; }, 30); },
+  docreset: () => { if (!confirm('Eigene Änderungen verwerfen und den Originaltext wiederherstellen?')) return; const o = { ...(DB.settings.docs || {}) }; delete o[S.doc.id]; setSettings({ docs: o }); render(); },
+  dockap: () => { const e = byId('einrichtungen', S.doc.eid); if (!e) return; const v = prompt(`Max. Bewohner pro Besuchstag in ${e.name}:`, e.kapazitaet || ''); if (v === null) return; put('einrichtungen', { ...e, kapazitaet: v.trim() ? Number(v) : '' }); render(); },
+  docausfall: () => { const v = prompt('Ausfallhonorar in € (z. B. Preis einer Behandlung):', DB.settings.ausfallEur || ''); if (v === null) return; setSettings({ ausfallEur: Number(String(v).replace(',', '.')) || '' }); render(); },
+  gesundset: () => openForm({ title: 'Meine Grenzen', obj: gSet(), fields: [
+    { t: 'html', html: '<p class="mut">Ab diesen Werten warnt die App – in der Tagesansicht, bei Neuaufnahmen und in der Statistik. Ehrlich einstellen: so viel, wie du auf Dauer ohne Schmerzen schaffst.</p>' },
+    { k: 'maxTag', l: 'Max. Patienten pro Tag', t: 'number' }, { k: 'maxSchwer', l: 'Max. schwere Patienten pro Tag (Transfer/Heben)', t: 'number' },
+    { k: 'maxWoche', l: 'Max. Behandlungen pro Woche', t: 'number' }, { k: 'maxStdWoche', l: 'Max. Arbeitsstunden pro Woche (inkl. Fahrt)', t: 'number' }],
+    onSave: v => { const o = {}; for (const k of Object.keys(G_DEF)) o[k] = Number(v[k]) || G_DEF[k]; setSettings({ gesund: o }); } }),
+  openstat: () => openView({ type: 'statistik' }),
+  stmp: d => { const st = stSet(); setSettings({ stat: { ...(DB.settings.stat || {}), mehrPrivat: Math.max(0, Math.min(30, Number(st.mehrPrivat) + Number(d.d))) } }); render(); },
+  statset: () => openForm({ title: 'Annahmen für die Statistik', obj: stSet(), fields: [
+    { t: 'html', html: '<p class="mut">Arbeitszeit = von zu Hause los bis wieder zurück. Ruhige Tage enden „früh“, volle Tage „spät“, dazwischen wird nach Anzahl der Behandlungen gestaffelt. Einzelne Tage kannst du in der Übersicht unter ⏱ Stunden überschreiben.</p>' },
+    { k: 'moDoStart', l: 'Mo/Do los um', t: 'time' }, { k: 'moDoFrueh', l: 'Mo/Do zurück – ruhiger Tag', t: 'time' }, { k: 'moDoSpaet', l: 'Mo/Do zurück – voller Tag', t: 'time' },
+    { k: 'diFrStart', l: 'Di/Fr los um', t: 'time' }, { k: 'diFrFrueh', l: 'Di/Fr zurück – ruhiger Tag', t: 'time' }, { k: 'diFrSpaet', l: 'Di/Fr zurück – voller Tag', t: 'time' },
+    { k: 'bueroWoche', l: 'Büro/Verwaltung (Stunden pro Woche)', t: 'number' }, { k: 'privatBE', l: 'Privat: Ø Umsatz je Behandlung (€)', t: 'number' },
+    { k: 'wochen', l: 'Arbeitswochen im Jahr', t: 'number' }, { k: 'drvMonat', l: 'Rentenversicherung selbstständig (€/Monat)', t: 'number' },
+    { k: 'bbg', l: 'Beitragsbemessungsgrenze RV (€/Jahr)', t: 'number' }, { k: 'drvProz', l: 'RV-Beitragssatz (%)', t: 'number' }],
+    onSave: v => { const o = {}; for (const [k, x] of Object.entries(v)) if (k in ST_DEF) o[k] = typeof ST_DEF[k] === 'number' ? Number(String(x).replace(',', '.')) || 0 : x; setSettings({ stat: { ...(DB.settings.stat || {}), ...o } }); } }),
   vall: () => { S.vAll = true; render(); },
   faxpdf: async d => {
     const r = faxPages(); if (!r) return;
@@ -2212,13 +2834,18 @@ const A = {
   },
   ovmonth: d => { S.ov.month = ymAdd(S.ov.month, Number(d.n)); render(); },
   ovmode: d => { S.ov.mode = d.k; render(); },
+  arbzeit: d => { const tw = tagWerte(d.d), cur = DB.settings.arbeitszeit?.[d.d];
+    const v = prompt(`Arbeitszeit am ${de(d.d)} in Stunden (z. B. 7,5).\nAktuell: ${hFmt(tw.h)}${tw.manuell ? ' (von dir gesetzt)' : ' (aus den Tourblöcken)'}.\nLeer lassen = automatisch.`, cur ? String(cur).replace('.', ',') : ''); if (v === null) return;
+    const az = { ...(DB.settings.arbeitszeit || {}) }, n = parseFloat(String(v).replace(',', '.')); if (n > 0) az[d.d] = n; else delete az[d.d]; setSettings({ arbeitszeit: az }); render(); },
+  rzdatesedit: d => editRezeptDaten(byId('rezepte', d.id)),
   daylist: d => {
     const vs = ovVisits(d.d, d.d), lab = v => { const p = byId('patienten', v.patientId), r = byId('rezepte', v.rezeptId), e = byId('einrichtungen', p?.einrichtungId);
       return `<div class="li"><div class="grow"><b>${esc(p?.kuerzel || '?')}</b> ${esc(p ? pName(p) : '')} <span class="mut">${esc(e?.name || '')}</span>${r?.blanko && rezDa(r)[0]?.id === v.id ? ' <span class="badge b-blue">Blanko: PD + 1. Behandlung</span>' : ''}${!r && v.status === 'da' ? ' <span class="badge b-warn">ohne Rezept</span>' : ''}</div></div>`; };
     const sortE = a => [...a].sort((x, y) => String(byId('patienten', x.patientId)?.einrichtungId).localeCompare(byId('patienten', y.patientId)?.einrichtungId) || String(byId('patienten', x.patientId)?.kuerzel).localeCompare(byId('patienten', y.patientId)?.kuerzel));
     const da = sortE(vs.filter(v => v.status === 'da')), ab = sortE(vs.filter(v => v.status !== 'da'));
+    const tw = tagWerte(d.d);
     openForm({ title: `${WTAG[parseISO(d.d).getDay()]}, ${de(d.d, 1)} · ${da.length} behandelt`, saveLabel: 'Schließen', obj: {}, fields: [{ k: 'html', t: 'html', html:
-      `${da.map((v, i) => lab(v).replace('<b>', `<span class="mut" style="min-width:22px;display:inline-block">${i + 1}.</span><b>`)).join('')}${ab.length ? `<h3 style="margin-top:12px">Nicht behandelt (Absage/Ausfall) · ${ab.length}</h3>${ab.map(lab).join('')}` : ''}${S.ov.eid ? '<p class="mut">Achtung: Filter auf eine Einrichtung ist aktiv.</p>' : ''}` }], onSave: () => {} });
+      `<div class="card" style="margin:0 0 10px"><b>💶 ${eur(tw.g)} € Umsatz · dein Anteil ${eur(tw.anteil)} €</b><br><span class="mut">${hFmt(tw.h)} · ${eur(tw.stunde)} € pro Stunde</span></div>${da.map((v, i) => lab(v).replace('<b>', `<span class="mut" style="min-width:22px;display:inline-block">${i + 1}.</span><b>`)).join('')}${ab.length ? `<h3 style="margin-top:12px">Nicht behandelt (Absage/Ausfall) · ${ab.length}</h3>${ab.map(lab).join('')}` : ''}${S.ov.eid ? '<p class="mut">Achtung: Filter auf eine Einrichtung ist aktiv.</p>' : ''}` }], onSave: () => {} });
   },
   rzdates: d => {
     const r = byId('rezepte', d.id), p = byId('patienten', r.patientId), ri = rezeptInfo(r);
@@ -2310,6 +2937,11 @@ const CH = {
   kischw: el => { setSettings({ kiSchwaerzen: el.checked }); toast(el.checked ? '⬛ Schwärzen an' : 'Schwärzen aus – Fotos gehen vollständig an die KI'); },
   faxset: el => { S.fax[el.dataset.k] = el.type === 'checkbox' ? el.checked : el.value; },
   faxp: el => { S.fax.sel[el.dataset.id][el.dataset.k] = el.checked; render(); },
+  docein: el => { S.doc.eid = el.value; render(); },
+  histimp: async el => { const f = el.files[0]; el.value = ''; if (!f) return;
+    try { const H = JSON.parse(await f.text()); if (H.typ !== 'praxis-historie' || !Array.isArray(H.tage)) throw new Error('Das ist keine Historie-Datei.');
+      put('statistik', { ...H, id: 'hist-' + H.jahr }); toast(`Historie ${H.jahr} eingelesen: ${H.tage.length} Tage, ${(H.abgaben || []).length} Rezepte`, 5000); render(); }
+    catch (e) { toast('Einlesen fehlgeschlagen: ' + (e.message || e), 7000); } },
   imp: async el => { const f = el.files[0]; el.value = ''; if (!f) return; try { await importSync(f); } catch (e) { toast('Einlesen fehlgeschlagen: ' + (e.message || e), 7000); } },
 };
 const FORMS = {
@@ -2411,14 +3043,14 @@ Regeln:
 - sicherheit: wie sicher du insgesamt beim Lesen bist.`;
 }
 const imgBlock = data => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } });
-async function kiExtract(images) { return kiCall({ system: kiPrompt(), schema: KI_SCHEMA, content: [...images.map(imgBlock), { type: 'text', text: 'Bitte die Felder auslesen.' }] }); }
-async function kiCall({ system, schema, content, maxTokens = 8000 }) {
+async function kiExtract(images) { return kiCall({ zweck: 'Rezept-Foto', system: kiPrompt(), schema: KI_SCHEMA, content: [...images.map(imgBlock), { type: 'text', text: 'Bitte die Felder auslesen.' }] }); }
+async function kiCall({ system, schema, content, maxTokens = 8000, model: mdl, zweck = 'Sonstiges' }) {
   const st = DB.settings; if (!st.kiKey) throw new Error('Kein API-Schlüssel hinterlegt (Mehr › KI-Rezepterkennung).');
   if (!navigator.onLine) throw new Error('Keine Internetverbindung.');
-  const model = st.kiModel || KI_MODEL;
+  const model = mdl || st.kiModel || KI_MODEL;
   const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST',
     headers: { 'content-type': 'application/json', 'x-api-key': st.kiKey, 'anthropic-version': '2026-10-21', 'anthropic-dangerous-direct-browser-access': 'true' },
-    body: JSON.stringify({ model, max_tokens: maxTokens, system, output_config: { effort: 'medium', format: { type: 'json_schema', schema } },
+    body: JSON.stringify({ model, max_tokens: maxTokens, system, output_config: { ...(/haiku/.test(model) ? {} : { effort: 'medium' }), format: { type: 'json_schema', schema } },
       messages: [{ role: 'user', content }] }) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) {
@@ -2426,7 +3058,9 @@ async function kiCall({ system, schema, content, maxTokens = 8000 }) {
     throw new Error(r.status === 401 ? 'API-Schlüssel ungültig.' : /credit|balance/i.test(m) ? 'Guthaben bei Anthropic aufgebraucht – bitte aufladen.' : m);
   }
   const u = j.usage || {}, pr = KI_PRICE[model] || [2, 10];
-  setSettings({ kiN: (st.kiN || 0) + 1, kiUsd: r2((st.kiUsd || 0) + ((u.input_tokens || 0) * pr[0] + (u.output_tokens || 0) * pr[1]) / 1e6) });
+  const usd = ((u.input_tokens || 0) * pr[0] + (u.output_tokens || 0) * pr[1]) / 1e6, ym = today().slice(0, 7), log = JSON.parse(JSON.stringify(st.kiLog || {}));
+  const z = ((log[ym] ||= {})[zweck] ||= { n: 0, usd: 0 }); z.n++; z.usd = Math.round((z.usd + usd) * 1e5) / 1e5; S.kiLast = usd;
+  setSettings({ kiN: (st.kiN || 0) + 1, kiUsd: Math.round(((st.kiUsd || 0) + usd) * 1e5) / 1e5, kiLog: log });
   const t = (j.content || []).find(b => b.type === 'text')?.text;
   if (!t) throw new Error(j.stop_reason === 'refusal' ? 'Die KI hat das Bild abgelehnt.' : 'Keine Antwort erhalten.');
   return JSON.parse(t);
@@ -2712,7 +3346,7 @@ async function berImport(pid) {
     blocks = [...await fileBlocks(pdf), ...red.map(imgBlock)];
   }
   const done = busy('KI liest den Bericht … (ca. 15–40 Sek.)'); let x;
-  try { x = await kiCall({ system: berPrompt(), schema: BER_SCHEMA, content: [...(blocks || await fileBlocks(files)), { type: 'text', text: 'Bitte den Therapiebericht auslesen.' }] }); }
+  try { x = await kiCall({ zweck: 'Alter Bericht', system: berPrompt(), schema: BER_SCHEMA, content: [...(blocks || await fileBlocks(files)), { type: 'text', text: 'Bitte den Therapiebericht auslesen.' }] }); }
   catch (e) { toast('🤖 ' + (e.message || e), 7000); return; } finally { done(); }
   const nn = String(x.patient_name || '').toLowerCase();
   if (nn && !/^[\s,]*$/.test(nn) && p.name && !nn.includes(String(p.name).toLowerCase()) && !confirm(`Der Bericht scheint zu „${x.patient_name}“ zu gehören, nicht zu ${p.name}. Trotzdem bei ${p.kuerzel} einfügen?`)) return;
@@ -2723,6 +3357,15 @@ async function berImport(pid) {
   openView({ type: 'bericht' }); toast('📥 Bericht eingelesen – bitte kurz prüfen und 💾 Speichern', 6000);
 }
 
+function kiKostenHTML() {
+  const st = DB.settings, log = st.kiLog || {}, ms = Object.keys(log).sort().reverse(), E = 0.95, ym = today().slice(0, 7);
+  const sum = m => Object.values(log[m] || {}).reduce((s, z) => s + z.usd, 0), cnt = m => Object.values(log[m] || {}).reduce((s, z) => s + z.n, 0);
+  const ct = usd => { const c = usd * E * 100; return c < 100 ? `${c.toLocaleString('de-DE', { maximumFractionDigits: 1 })} ct` : `${eur(c / 100)} €`; };
+  return `<div class="card"><h3>💶 Kosten-Übersicht</h3>
+    <div class="tiles"><div class="tile"><span class="mut">Dieser Monat</span><b>${ct(sum(ym))}</b><span class="mut">${cnt(ym)} Aufrufe</span></div><div class="tile"><span class="mut">Insgesamt</span><b>${ct(st.kiUsd || 0)}</b><span class="mut">${st.kiN || 0} Aufrufe</span></div></div>
+    ${ms.length ? ms.slice(0, 6).map(m => `<div style="margin-top:10px"><b>${ymLabel(m)}</b> <span class="mut">· ${ct(sum(m))}</span>${Object.entries(log[m]).sort((a, b) => b[1].usd - a[1].usd).map(([k, z]) => `<div class="row" style="font-size:14px;padding:3px 0;border-bottom:1px solid var(--line)"><span class="grow">${esc(k)}</span><span class="mut">${z.n}×</span><b style="min-width:70px;text-align:right">${ct(z.usd)}</b></div>`).join('')}</div>`).join('') : '<p class="mut">Die Aufteilung nach Funktion beginnt ab dieser Version.</p>'}
+    <p class="mut" style="margin:10px 0 0">Geschätzt aus den von Anthropic gemeldeten Tokens (Kurs ca. 0,95 €/$). Die echte Abrechnung siehst du auf <b>platform.claude.com</b> unter <b>Usage</b> bzw. <b>Billing</b> – dort kannst du auch ein Monatslimit setzen.</p></div>`;
+}
 /* ---------- KI: Textbausteine aus eigenen Berichten lernen ---------- */
 const BS_SCHEMA = { type: 'object', additionalProperties: false, required: ['vorschlaege'], properties: {
   vorschlaege: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['feld', 'text'], properties: { feld: { type: 'string', enum: FELDER.map(f => f[0]) }, text: S_ } } } } };
@@ -2744,7 +3387,7 @@ async function bsLernen() {
   const txt = bs.map((b, i) => { const p = byId('patienten', b.patientId); return `### Bericht ${i + 1} (${p?.geschlecht === 'm' ? 'Patient' : 'Patientin'})\n` + FELDER.map(([k, l]) => `${l}: ${strip(b.felder?.[k], p)}`).join('\n'); }).join('\n\n');
   const vorh = live('bausteine').map(b => `[${b.feld}] ${b.text}`).join('\n');
   const done = busy(`KI liest ${bs.length} Berichte … (ca. 30–90 Sek.)`); let x;
-  try { x = await kiCall({ system: bsPrompt(), schema: BS_SCHEMA, maxTokens: 12000, content: [{ type: 'text', text: `VORHANDENE BAUSTEINE:\n${vorh || '–'}\n\nMEINE BERICHTE:\n${txt}` }] }); }
+  try { x = await kiCall({ zweck: 'Bausteine lernen', system: bsPrompt(), schema: BS_SCHEMA, maxTokens: 12000, content: [{ type: 'text', text: `VORHANDENE BAUSTEINE:\n${vorh || '–'}\n\nMEINE BERICHTE:\n${txt}` }] }); }
   catch (e) { toast('🤖 ' + (e.message || e), 7000); return; } finally { done(); }
   const vs = (x.vorschlaege || []).filter(v => v.text); if (!vs.length) return toast('Keine neuen Vorschläge gefunden.');
   const lab = Object.fromEntries(FELDER);
