@@ -158,7 +158,7 @@ table.vl td{border-bottom:1px solid var(--line);padding:6px 4px;vertical-align:t
    Aufbau: Hilfsfunktionen → Verschlüsselung/Speicher → Datenmodell →
            Fachlogik (Rezepte, Tour) → Druck/Fax → Ansichten → Aktionen
    ========================================================================= */
-const APP_VERSION = '0.37.0';
+const APP_VERSION = '0.40.1';
 const SCHEMA = 2;
 
 /* ---------- Hilfsfunktionen ---------- */
@@ -435,7 +435,7 @@ const isGKV = r => (byId('patienten', r.patientId)?.kostentraeger || 'GKV') === 
 function rezeptExtras(r) { // Bericht (+ Übermittlung) und Blanko-Diagnostik; zz = zuzahlungspflichtig
   const da = rezDa(r), out = [];
   if (r.blanko && da.length) out.push({ lid: 'L-PD', datum: da[0].datum, zz: true });
-  if (r.bericht) { const d = r.berichtDatum || da[da.length - 1]?.datum || r.datum; out.push({ lid: 'L-BER', datum: d, zz: false }, { lid: 'L-UEM', datum: d, zz: false }); }
+  if (r.bericht || r.berichtSchriftlich) { const d = r.berichtDatum || da[da.length - 1]?.datum || r.datum; out.push({ lid: r.berichtSchriftlich ? 'L-BER' : 'L-UEM', datum: d, zz: false }); } // Kreuz = nur Übermittlungsgebühr 29701; Bericht 21906 nur bei schriftlicher Anforderung
   return out.filter(x => byId('leistungen', x.lid));
 }
 function rezeptAbrechnung(r) { // tatsächlich behandelte Einheiten
@@ -446,7 +446,7 @@ function rezeptAbrechnung(r) { // tatsächlich behandelte Einheiten
   for (const e of ex) { const pr = gkvAm(byId('leistungen', e.lid), e.datum); exS += pr; if (e.zz) zzP += r2(pr * 0.1); }
   const fix = da.length ? (r.datum >= DB.settings.zzAb ? Number(DB.settings.zzFixNeu) : Number(DB.settings.zzFixAlt)) : 0;
   const gesamt = r2(hmS + hbS + exS), zz = p.zzBefreit ? 0 : Math.min(gesamt, r2(zzP + fix));
-  const exText = [r.blanko && da.length ? 'PD' : '', r.bericht ? 'Bericht' : ''].filter(Boolean).join(' + ');
+  const exText = [r.blanko && da.length ? 'PD' : '', r.berichtSchriftlich ? 'Bericht' : r.bericht ? 'Übermittlung' : ''].filter(Boolean).join(' + ');
   return { n: da.length, hmS: r2(hmS), hbS: r2(hbS), exS: r2(exS), exText, gesamt, zz, kasse: r2(gesamt - zz), befreit: !!p.zzBefreit, hbText: hb?.kurz || '' };
 }
 const reAdr = p => String(p?.reEmpf || '').split('\n').map(x => x.trim()).filter(Boolean).join(', ');
@@ -864,7 +864,7 @@ function rezeptKarteHTML(pid) {
     const ri = rezeptInfo(r), da = rezDa(r), voll = ri.rest <= 0;
     const zr = (da.length ? `behandelt ${de(da[0].datum)} – ${de(da[da.length - 1].datum)}` : `noch keine Behandlung · Beginn bis ${de(ri.beginnBis)}`) + (!r.blanko && ri.gueltigBis && !voll && r.status !== 'abgeschlossen' ? ` · gültig bis <b>${de(ri.gueltigBis)}</b>` : '');
     return `<div class="rzb${voll ? ' full' : ''}"><div class="row"><div class="grow"><b>VO ${de(r.datum)}</b> · ${esc(r.heilmittel)} ${r.einheiten}x${r.hausbesuch ? ` <span class="badge b-blue" title="${esc(byId('leistungen', r.hbLeistung || defaultHb(byId('patienten', r.patientId)))?.text || '')}">${hbKurz(r)}</span>` : ''}${(() => { const pp = byId('patienten', r.patientId), dh = defaultHb(pp); return r.hausbesuch && r.hbLeistung && r.hbLeistung !== dh && r.status !== 'abgeschlossen' ? ` <button class="btn sm" data-a="hbfix" data-id="${r.id}" style="min-height:28px;padding:2px 8px;background:var(--warnbg)" title="Laut Wohnort wäre ${HB_KURZ[dh] || dh} üblich">⚠ ${hbKurz(r)} → ${HB_KURZ[dh] || dh}?</button>` : ''; })()}${r.blanko ? ` · <b>Blanko</b> bis ${de(ri.blankoBis)} · 🚦 grün bis ${r.einheiten} BE` : ''}<br><span class="mut">${zr}</span>${r.abbruch ? `<br><span class="badge b-warn" title="${esc(r.abbruch.notiz || '')}">⏹ abgebrochen ${de(r.abbruch.datum)} · ${esc(r.abbruch.grund)}${r.abbruch.notiz ? ' · ' + esc(r.abbruch.notiz) : ''}</span>` : ''}</div>
-      ${r.bericht ? '<span class="badge b-blue">+ Bericht</span>' : ''}<span class="badge${voll ? ' b-ok' : ''}">${voll ? '✓ ' : ''}${ri.used}/${r.einheiten}</span>${r.status === 'abgeschlossen' ? (r.abbruch ? '<span class="badge b-warn">⏹ abgebr.</span>' : '<span class="badge">abgeschl.</span>') : ''}</div>
+      ${r.berichtSchriftlich ? '<span class="badge b-blue">+ Bericht (schriftl.)</span>' : r.bericht ? '<span class="badge b-blue">+ Bericht</span>' : ''}<span class="badge${voll ? ' b-ok' : ''}">${voll ? '✓ ' : ''}${ri.used}/${r.einheiten}</span>${r.status === 'abgeschlossen' ? (r.abbruch ? '<span class="badge b-warn">⏹ abgebr.</span>' : '<span class="badge">abgeschl.</span>') : ''}</div>
       ${voll ? '' : ri.w.filter(w => w.lvl === 'bad' || w.lvl === 'warn').map(wBadge).join('')}
       <div class="dg">${r.blanko && da.length ? `<span title="Physiotherapeutische Diagnostik – am 1. Termin vor der Behandlung, eigene Zeile auf der Rückseite"><b>PD</b> ${de(da[0].datum)}</span>` : ''}${(() => { const pz = new Map((isGKV(r) && !r.blanko ? pausenOf(r) : []).map(x => [x.von, x])); return da.map((v, j) => `<span data-a="editvisit" data-id="${v.id}"><b>${j + 1}.</b> ${de(v.datum)}</span>${(x => x ? `<span data-a="pausecode" data-id="${r.id}" data-k="${x.von}" style="cursor:pointer;${x.code ? '' : 'background:#fee2e2;color:#991b1b;'}" title="Pause ${x.g} Tage – antippen für Vermerk">⏸ ${x.g} T. · ${x.code ? `<b>${x.code}</b>${x.auto ? ' (KH)' : ''}` : '<b>Vermerk?</b>'}</span>` : '')(pz.get(v.datum))}`).join(''); })() || '<span class="out">–</span>'}<span data-a="rzdatesedit" data-id="${r.id}" title="Behandlungsdaten als Text bearbeiten" style="background:#fff;border:1px dashed var(--line);cursor:pointer">✎ Daten</span></div>
       ${(pp => pp?.unterschrift && UNT[pp.unterschrift] ? `<div style="margin-top:6px"><button class="btn sm${r.uVermerkt ? ' abg' : ''}" data-a="uverm" data-id="${r.id}" style="${r.uVermerkt ? '' : 'background:var(--warnbg);border-color:#f5d08a;color:#78350f'}" title="Antippen zum Abhaken">✍ Unterschrift durch ${UNT[pp.unterschrift]} · ${r.uVermerkt ? '✓ auf dem Rezept vermerkt' : '☐ auf dem Rezept vermerken!'}</button></div>` : '')(byId('patienten', r.patientId))}
@@ -1262,7 +1262,7 @@ function rowHTML(p, b, d, v, ub, zeit) {
 /* ---------- Ansicht: Patienten ---------- */
 function patientenHTML() {
   return `<div class="card"><div class="row"><input class="grow" style="font-size:16px;padding:10px;border:1px solid var(--line);border-radius:10px" placeholder="Suchen (Kürzel oder Name) …" value="${esc(S.q)}" data-in="q">
-    <button class="btn pri" data-a="scan">📷 Rezept</button><button class="btn" data-a="newp">+ Patient</button></div>
+    <button class="btn pri" data-a="scan">📷 Rezept</button><button class="btn" data-a="newp">+ Patient</button>${feat('warteliste') ? '<button class="btn" data-a="wlneu" title="Auf die Warteliste">⏳</button>' : ''}</div>
     <div class="chips" style="margin-top:8px">${(() => { const akt = live('patienten').filter(p => p.status === 'aktiv'); const chip = (k, l, n) => `<button class="chip${(S.pf || '') === k ? ' auto' : ''}" data-a="pf" data-k="${k}" style="${(S.pf || '') === k ? 'background:var(--pri);color:#fff;border-color:var(--pri)' : ''}">${esc(l)} <b>${n}</b></button>`;
       return chip('', 'Alle', akt.length) + live('einrichtungen').map(e => chip(e.id, e.name, akt.filter(p => p.einrichtungId === e.id).length)).join(''); })()}</div>
     <div class="mut" style="margin-top:4px">Zahl = aktive Patienten (in der Tour)</div></div><div id="plist">${plistHTML()}</div>`;
@@ -1270,8 +1270,8 @@ function patientenHTML() {
 function plistHTML() {
   const q = S.q.toLowerCase();
   const alle = live('patienten').filter(p => !q || `${p.kuerzel} ${p.name} ${p.vorname}`.toLowerCase().includes(q));
-  const ps = alle.filter(p => p.status !== 'archiv'), arch = alle.filter(p => p.status === 'archiv').sort((a, b) => String(a.kuerzel).localeCompare(b.kuerzel));
-  const ein = live('einrichtungen'); let h = '';
+  const ps = alle.filter(p => p.status !== 'archiv' && (q || !feat('warteliste') || p.status !== 'warteliste')), arch = alle.filter(p => p.status === 'archiv').sort((a, b) => String(a.kuerzel).localeCompare(b.kuerzel));
+  const ein = live('einrichtungen'); let h = feat('warteliste') && !q ? wlCard() : '';
   const groups = [...ein.map(e => [e.name, ps.filter(p => p.einrichtungId === e.id), e]), ['Ohne Einrichtung', ps.filter(p => !byId('einrichtungen', p.einrichtungId)), null]].filter(g => !S.pf || g[2]?.id === S.pf);
   for (const [name, list, e] of groups) {
     if (!list.length) continue;
@@ -1379,7 +1379,7 @@ function editRezept(r, pid) {
       { k: 'heilmittel', l: 'Heilmittel', t: 'select', o: hmKurz(r?.heilmittel).map(h => [h, h]) },
       { k: 'einheiten', l: 'Anzahl Einheiten (Blanko: Ampel-Grenze – 18, bei Fraktur 26; wird beim Speichern automatisch gesetzt)', t: 'number' }, { k: 'freq', l: 'Frequenz (x pro Woche)', t: 'number' },
       { k: 'hausbesuch', l: 'Hausbesuch', t: 'check' }, { k: 'blanko', l: 'Blankoverordnung (16 Wochen gültig · Diagnostik am 1. Termin wird automatisch mit abgerechnet)', t: 'check' },
-      { k: 'bericht', l: 'Therapiebericht angefordert – wird mit abgerechnet (+ Übermittlungsgebühr)', t: 'check' }, { k: 'dringlich', l: 'Dringlicher Behandlungsbedarf (Beginn binnen 14 Tagen)', t: 'check' },
+      { k: 'bericht', l: 'Therapiebericht angekreuzt (Übermittlungsgebühr, Pos. 29701)', t: 'check' }, { k: 'berichtSchriftlich', l: 'Schriftliche Berichtsanforderung liegt vor (Pos. 21906, selten) – Anforderung der Abrechnung beilegen', t: 'check' }, { k: 'dringlich', l: 'Dringlicher Behandlungsbedarf (Beginn binnen 14 Tagen)', t: 'check' },
       { k: 'arztId', l: 'Verordnender Arzt', t: 'select', o: [['', '–'], ...live('aerzte').map(a => [a.id, a.name])] },
       { k: 'hbLeistung', l: 'Art des Hausbesuchs (HB = normal · HBH = Heim/soziale Einrichtung · HBW = betreutes Wohnen)', t: 'select', o: live('leistungen').filter(l => l.typ === 'hb').map(l => [l.id, `${HB_KURZ[l.id] ? HB_KURZ[l.id] + ' – ' : ''}${l.text} (${l.pos})`]) },
       { k: 'diagnose', l: 'Diagnose(n) mit ICD – wie auf der Rechnung, z. B. (S06.5) Subduralhämatom; (G62.9) Neuropathie', t: 'textarea' },
@@ -1988,7 +1988,7 @@ function mehrHTML() {
   return `<div class="card">${L('sync', '🔄', 'Sync & Sicherung', last ? `Letzte Sync-Datei: ${de(last.slice(0, 10), 1)}` : 'Noch keine Sync-Datei erstellt')}
     ${L('tour', '🗓️', 'Tourplan', 'Wochentage, Zeiten, Einrichtungen')}${L('einrichtungen', '🏠', 'Einrichtungen', 'Heime, Häuser, Wohnbereiche')}
     ${L('aerzte', '🩺', 'Ärzte', 'Namen, Briefanrede, Faxnummern')}${L('bausteine', '🧩', 'Textbausteine', 'Sätze für Therapieberichte')}
-    ${L('massnahmen', '💪', 'Maßnahmen', 'Behandlungsplan-Bausteine')}<div class="li" data-a="openstat" style="cursor:pointer"><span style="font-size:22px">📈</span><div class="grow"><b>Statistik & Businessplan</b><br><span class="mut">Jahresübersicht, Auszahlungen, Prognose</span></div><span class="mut">›</span></div>${L('preise', '💶', 'Preise & Zuzahlung', 'GKV, Beihilfe, Heilpraktiker, Steigerung 2027')}${L('praxis', '👤', 'Praxis & Absender', 'Name, Telefon, E-Mail')}${feat('urlaub') ? L('urlaub', '🏖', 'Urlaub & Abwesenheit', (a => a ? `nächste: ${de(a.von)} – ${de(a.bis)}` : 'Tour pausieren, Fristen prüfen')(abwListe().find(a => a.bis >= today()))) : ''}${feat('fahrten') ? L('fahrten', '🚗', 'Fahrtenbuch', 'Kilometer fürs Finanzamt') : ''}${feat('ausgaben') ? L('ausgaben', '🧾', 'Ausgaben & Belege', 'Belege abfotografieren, EÜR') : ''}${L('feat', '⚙️', 'Funktionen ein/aus', 'Extras ein- und ausblenden')}${L('datencheck', '🔧', 'Daten-Check', 'Unstimmigkeiten finden')}${L('hilfe', '❓', 'Hilfe & Anleitung', 'Kurz erklärt')}
+    ${L('massnahmen', '💪', 'Maßnahmen', 'Behandlungsplan-Bausteine')}<div class="li" data-a="openstat" style="cursor:pointer"><span style="font-size:22px">📈</span><div class="grow"><b>Statistik & Businessplan</b><br><span class="mut">Jahresübersicht, Auszahlungen, Prognose</span></div><span class="mut">›</span></div>${L('preise', '💶', 'Preise & Zuzahlung', 'GKV, Beihilfe, Heilpraktiker, Steigerung 2027')}${L('praxis', '👤', 'Praxis & Absender', 'Name, Telefon, E-Mail')}${feat('urlaub') ? L('urlaub', '🏖', 'Urlaub & Abwesenheit', (a => a ? `nächste: ${de(a.von)} – ${de(a.bis)}` : 'Tour pausieren, Fristen prüfen')(abwListe().find(a => a.bis >= today()))) : ''}${feat('fahrten') ? L('fahrten', '🚗', 'Fahrtenbuch', 'Kilometer fürs Finanzamt') : ''}${feat('ausgaben') ? L('ausgaben', '🧾', 'Ausgaben & Belege', 'Belege abfotografieren, EÜR') : ''}${feat('chat') ? L('chat', '💬', 'Business-Chat (KI)', 'Frag die KI zu deinen Zahlen') : ''}${L('feat', '⚙️', 'Funktionen ein/aus', 'Extras ein- und ausblenden')}${L('datencheck', '🔧', 'Daten-Check', 'Unstimmigkeiten finden')}${L('hilfe', '❓', 'Hilfe & Anleitung', 'Kurz erklärt')}
     ${L('ki', '🤖', 'KI (Claude) & Kosten', DB.settings.kiKey ? `aktiv · diesen Monat ca. ${(Object.values(DB.settings.kiLog?.[today().slice(0, 7)] || {}).reduce((s, z) => s + z.usd, 0) * 95).toLocaleString('de-DE', { maximumFractionDigits: 1 })} ct` : 'API-Schlüssel eintragen')}${L('sicherheit', '🔐', 'Sicherheit', 'Passwort, Notfall-Schlüssel, Auto-Sperre')}${L('test', '🧪', 'Testdaten', 'Beispielpatienten zum Ausprobieren')}</div>
     ${last && diffDays(last.slice(0, 10), today()) > 3 || !last ? '<div class="card b-warn" style="background:var(--warnbg)">💡 Erstelle regelmäßig eine Sync-Datei – sie ist auch deine Sicherung, falls das Handy verloren geht.</div>' : ''}
     <p class="mut" style="text-align:center">App-Version ${APP_VERSION} · Datenbank-Schema ${DB.schema}</p>`;
@@ -2206,6 +2206,7 @@ function buddyItems(d, blocks) {
   if (unt.length) it.push({ ic: '✍', t: `Auf dem Rezept vermerken, wer unterschreibt: ${unt.slice(0, 5).join(', ')}`, f: `${unt.length} Rezepte: vermerken, wer unterschreibt` });
   if (d === today() && gFaellig()) it.push({ ic: '🩹', t: 'Kurzer Gesundheits-Check: Wie geht’s Rücken, Knie & Co. diese Woche?', a: 'gcheck', f: 'wöchentlicher Gesundheits-Check steht an' });
   const pk = privatKandidaten().length; if (pk) it.push({ ic: '💡', t: `${pk} Kassenrezept${pk > 1 ? 'e' : ''} ohne Folgerezept – Privat weiter anbieten?`, a: 'tab', k: 'berichte', f: `${pk} Patienten könnten privat weiterbehandelt werden` });
+  if (feat('warteliste')) for (const e of live('einrichtungen')) { const L = wlListe(e.id); if (!L.length) continue; const fr = wlFrei(e); if (fr.length) it.push({ ic: '⏳', t: `Platz frei in ${esc(e.name)} (${fr.map(f => TAGE[f.tag]).join(', ')}) – als Nächstes von der Warteliste: <b>${esc(L[0].kuerzel)}</b>${L[0].wlSeit ? ((n) => n ? ` (wartet seit ${n} Tagen)` : ' (neu eingetragen)')(diffDays(L[0].wlSeit, td)) : ''}`, a: 'tab', k: 'patienten', f: `In ${e.name} ist ein Platz frei, ${L.length} Personen auf der Warteliste` }); }
   const mk = merkerAm(d).length; if (mk) it.push({ ic: '📌', t: `${mk} Hinweis${mk > 1 ? 'e' : ''} für heute – stehen in der Tour bei den Patienten.`, f: `${mk} Tageshinweise bei Patienten` });
   // Privat-Rechnungen
   const fertig = live('rezepte').filter(r => !r.rechnungId && (rezeptInfo(r).rest <= 0 || r.abbruch) && rezDa(r).length && !isGKV(r));
@@ -2295,7 +2296,7 @@ function buddySprich() {
 const FEATS = [['buddy', '🤙 Tages-Buddy', 'Tagesüberblick oben in „Heute“'], ['buddyKi', '✨ KI-Briefing im Buddy', 'Text per KI, mit Vorlesen'], ['ampel', '💚 Belastungs-Ampel', 'in „Heute“ und bei Neuaufnahmen'],
   ['gcheck', '🩹 Gesundheits-Check', 'Wöchentliche Abfrage: Rücken, Nacken, Schulter, Hüfte, Knie …'], ['befund', '🩺 Befund & Plan (KI)', 'Anamnese, Tests, Übungen, Übungsblatt'], ['messung', '📏 Verlaufsmessung', 'TUG, Chair-Stand, Tinetti … in der Patientenakte'],
   ['diktat', '🎤 Bericht einsprechen', 'KI sortiert dein Diktat in den Bericht'], ['privat', '💡 Privat-Potenzial', 'Hinweis, wenn ein Kassenrezept ohne Folgerezept endet'], ['mahnung', '🔔 Zahlungserinnerung', 'bei offenen Privatrechnungen'],
-  ['statistik', '📈 Statistik & Prognose', ''], ['fahrten', '🚗 Fahrtenbuch', 'Kilometer aus dem Tourplan'], ['ausgaben', '🧾 Ausgaben & Belege', 'Belege abfotografieren, EÜR'],
+  ['statistik', '📈 Statistik & Prognose', ''], ['netto', '💶 Netto & Steuer', 'Netto-Schätzung, Rücklage, Steuer-Vorschau'], ['chat', '💬 Business-Chat (KI)', 'Fragen zu deinen Zahlen – ohne Namen'], ['teilnahme', '🟢 Teilnahme-Ranking', 'Wer kommt zuverlässig, Absagequoten, Alter je Einrichtung'], ['warteliste', '⏳ Warteliste', 'Interessenten vormerken, Hinweis wenn Platz frei'], ['fahrten', '🚗 Fahrtenbuch', 'Kilometer aus dem Tourplan'], ['ausgaben', '🧾 Ausgaben & Belege', 'Belege abfotografieren, EÜR'],
   ['urlaub', '🏖 Urlaub & Abwesenheit', 'Tour pausieren, Pausen-Vermerk, Fristen-Check'], ['dokumente', '📁 Dokumente & Vorlagen', '']];
 const feat = k => DB.settings.feat?.[k] !== false;
 function featHTML() {
@@ -2535,6 +2536,235 @@ function hilfeHTML() {
   return `<div class="row" style="margin-bottom:10px">${backBtn()}<h2 class="grow" style="margin:0">❓ Hilfe & Anleitung</h2></div>
   ${HILFE.map(([t, x]) => `<details class="card"><summary><b>${t}</b></summary><p style="margin:8px 0 0">${esc(x)}</p></details>`).join('')}
   <p class="mut" style="text-align:center">App-Version ${APP_VERSION}</p>`;
+}
+
+/* ---------- 💶 Netto & Steuer (Steuerklasse I, Stand 2026) ---------- */
+const N_DEF = { zb: 2.9, kist: 0, kinderlos: true, vorauszahlung: 0, wkExtra: 0 };
+const nSet = () => ({ ...N_DEF, ...(DB.settings.netto || {}) });
+function estTarif(x) { x = Math.floor(Math.max(0, x)); // § 32a EStG 2026
+  if (x <= 12348) return 0; if (x <= 17799) { const y = (x - 12348) / 1e4; return Math.floor((914.51 * y + 1400) * y); }
+  if (x <= 69878) { const z = (x - 17799) / 1e4; return Math.floor((173.10 * z + 2397) * z + 1034.87); }
+  if (x <= 277825) return Math.floor(0.42 * x - 11135.63); return Math.floor(0.45 * x - 19470.38); }
+const soliJ = l => l <= 20350 ? 0 : Math.min(0.055 * l, 0.119 * (l - 20350));
+function nettoMonat(b) { // laufender Monatslohn, Steuerklasse I, gesetzlich versichert
+  const N = nSet(), pvS = N.kinderlos ? 0.024 : 0.018, kvS = 0.073 + Number(N.zb) / 200;
+  const rv = Math.min(b, 8450) * 0.093, av = Math.min(b, 8450) * 0.013, kv = Math.min(b, 5812.5) * kvS, pv = Math.min(b, 5812.5) * pvS;
+  const J = b * 12, vp = Math.min(J, 101400) * 0.093 + Math.min(J, 69750) * (0.07 + Number(N.zb) / 200 + pvS); // AV-Teilbetrag entfällt hier (1.900-€-Deckel)
+  const l = estTarif(J - 1230 - 36 - vp), lst = l / 12, so = soliJ(l) / 12, ki = lst * Number(N.kist) / 100;
+  return { b, rv, av, kv, pv, sv: rv + av + kv + pv, lst, soli: so, kist: ki, steuer: lst + so + ki, netto: b - rv - av - kv - pv - lst - so - ki };
+}
+function nettoJahr(R) {
+  const N = nSet(), y = '2026', rows = R.pay.filter(p => p.m.startsWith(y)).map(p => ({ m: p.m, b: p.ist ?? Math.max(R.fix, p.soll), ist: p.ist != null, netto: p.netto }));
+  const ms = rows.map(r => ({ ...r, e: nettoMonat(r.b) })), J = ms.reduce((s, r) => s + r.b, 0), einb = ms.reduce((s, r) => s + r.e.steuer, 0);
+  const rv = ms.reduce((s, r) => s + r.e.rv, 0), kvpv = ms.reduce((s, r) => s + r.e.kv + r.e.pv, 0) * 0.96;
+  let fahrt = 0; try { if (feat('fahrten')) fahrt = fbDaten().mon.reduce((s, x) => s + x.km, 0) * 0.30; } catch (e) {}
+  const wk = Math.max(1230, fahrt + Number(N.wkExtra || 0)), drv = Number(R.st.drvMonat) * 12;
+  const steuer = zve => { const e = estTarif(zve); return e + soliJ(e) + e * Number(N.kist) / 100; };
+  const zOhne = J - wk - rv - kvpv - 36, zMit = zOhne + R.gewinn - drv, sOhne = steuer(zOhne), sMit = steuer(zMit);
+  return { ms, J, einb, wk, fahrt, sOhne, sMit, erstAnst: einb - sOhne, diff: sMit - einb - Number(N.vorauszahlung || 0), rueckQ: R.gewinn > 0 ? (sMit - sOhne) / R.gewinn : 0 };
+}
+function nettoCard(R) {
+  const N = nSet(), X = nettoJahr(R), voll = X.ms.filter(r => r.b > 3000), typ = voll.length ? voll.reduce((s, r) => s + r.b, 0) / voll.length : 9000;
+  const g = nettoMonat(typ + 1000).netto - nettoMonat(typ).netto, offen = R.offen.map(p => ({ m: p.m, b: Math.max(R.fix, p.soll) }));
+  return `<div class="card"><div class="row"><h3 class="grow" style="margin:0 0 6px">💶 Netto & Steuer</h3><button class="btn sm" data-a="nettoset">⚙️</button></div>
+    <div class="mut" style="margin-bottom:6px">Steuerklasse I · ${N.kinderlos ? 'kinderlos' : 'mit Kind'} · ${Number(N.kist) ? `Kirchensteuer ${N.kist} %` : 'ohne Kirchensteuer'} · KV-Zusatzbeitrag ${eur(N.zb)} %</div>
+    <div class="mx"><table><thead><tr><th class="lab">Auszahlung</th><th>Brutto</th><th>Sozialvers.</th><th>Steuer</th><th>Netto (Rechnung)</th><th>Netto (Abrechnung)</th><th>Diff.</th></tr></thead><tbody>
+    ${[...X.ms, ...offen.filter(o => !o.m.startsWith('2026')).map(o => ({ m: o.m, b: o.b, ist: false, e: nettoMonat(o.b) }))].map(r => { const d = r.netto != null ? r.netto - r.e.netto : null;
+      return `<tr><td class="lab">${ymLabel(r.m)}${r.ist ? '' : ' <span class="badge b-warn">erwartet</span>'}</td><td>${eur0(r.b)} €</td><td>${eur0(r.e.sv)} €</td><td>${eur0(r.e.steuer)} €</td><td><b>${eur0(r.e.netto)} €</b></td><td>${r.netto != null ? eur0(r.netto) + ' €' : '–'}</td><td${d != null && Math.abs(d) > 300 ? ' style="color:var(--bad);font-weight:600"' : ''}>${d == null ? '' : (d > 0 ? '+' : '') + eur0(d)}</td></tr>`; }).join('')}</tbody></table></div>
+    <p class="mut" style="margin:6px 0 0">Bei großer Abweichung (rot) steht meist eine <b>Verrechnung</b> auf der Abrechnung (Vorschuss, Abschlag, Korrektur) – das ist dann kein Steuereffekt.</p>
+    <div class="tiles" style="margin-top:10px">
+      <div class="tile"><span class="mut">Von 1.000 € mehr Provision</span><b>bleiben ≈ ${eur0(g)} €</b><span class="mut">in einem Monat mit ca. ${eur0(typ)} € brutto</span></div>
+      <div class="tile"><span class="mut">Von 1.000 € mehr Privat-Gewinn</span><b>bleiben ≈ ${eur0(1000 * (1 - X.rueckQ))} €</b><span class="mut">Rest = Einkommensteuer${R.drvRaum > 0 ? ' (+ ggf. Rentenbeitrag)' : ''}</span></div>
+      <div class="tile"><span class="mut">Rücklage für Privat-Einnahmen</span><b>≈ ${Math.round(X.rueckQ * 100)} % vom Gewinn</b><span class="mut">aufs Steuerkonto legen</span></div></div>
+    <b style="display:block;margin-top:10px">Steuerbescheid 2026 – grobe Vorschau</b>
+    <div style="font-size:14px;margin-top:4px">Einbehaltene Lohnsteuer (geschätzt): <b>${eur0(X.einb)} €</b> · fällige Steuer nur auf die Anstellung: <b>${eur0(X.sOhne)} €</b> → durch die schwankenden Monate wurde ca. <b>${eur0(Math.max(0, X.erstAnst))} € zu viel</b> einbehalten.<br>
+      Mit deinem Privat-Gewinn (${eur0(R.gewinn)} €) ist die Steuer insgesamt ca. <b>${eur0(X.sMit)} €</b>${Number(N.vorauszahlung) ? `, Vorauszahlungen ${eur0(N.vorauszahlung)} €` : ''} → ${X.diff >= 0 ? `voraussichtlich <b style="color:var(--bad)">Nachzahlung ≈ ${eur0(X.diff)} €</b>` : `voraussichtlich <b style="color:var(--ok)">Erstattung ≈ ${eur0(-X.diff)} €</b>`}.</div>
+    <p class="mut" style="margin:6px 0 0">Gerechnet mit Werbungskosten ${eur0(X.wk)} €${X.fahrt > 1230 ? ' (aus dem Fahrtenbuch)' : ' (Pauschale – trag die km im Fahrtenbuch ein!)'}, Renten-/Kranken-/Pflegebeiträgen und ${eur0(R.st.drvMonat * 12)} € DRV. Grobe Schätzung nach Tarif 2026 – die genaue Zahl macht dein Steuerberater.</p></div>`;
+}
+
+/* ---------- ⏳ Warteliste ---------- */
+const wlListe = eid => live('patienten').filter(p => p.status === 'warteliste' && (!eid || p.einrichtungId === eid)).sort((a, b) => (b.wlDringend ? 1 : 0) - (a.wlDringend ? 1 : 0) || String(a.wlSeit || '').localeCompare(String(b.wlSeit || '')));
+function wlFrei(e) {
+  const G = gSet(), out = [];
+  for (const tag of [...new Set(live('bloecke').filter(b => b.einrichtungId === e.id).map(b => b.tag))].sort()) {
+    const ps = geplantAm(tag), n = ps.filter(p => p.einrichtungId === e.id).length, cap = Number(e.kapazitaet) || 0;
+    const f = Math.min(cap ? cap - n : Infinity, feat('ampel') ? G.maxTag - ps.length : Infinity);
+    if (f !== Infinity && f > 0) out.push({ tag, frei: f, n, cap });
+  }
+  return out;
+}
+function wlCard() {
+  const es = live('einrichtungen').filter(e => (!S.pf || S.pf === e.id) && wlListe(e.id).length); if (!es.length) return '';
+  return es.map(e => { const L = wlListe(e.id), fr = wlFrei(e);
+    return `<div class="card" style="border-color:var(--warn)"><div class="row" style="align-items:center"><h3 class="grow" style="margin:0">⏳ Warteliste ${esc(e.name)} · ${L.length}</h3>${fr.length ? `<span class="badge b-ok">Platz frei: ${fr.map(f => `${TAGE[f.tag]}${f.cap ? ` (${f.n}/${f.cap})` : ''}`).join(', ')}</span>` : '<span class="badge">voll</span>'}</div>
+      ${L.map((p, i) => `<div class="li"><div class="grow" data-a="openp" data-id="${p.id}" style="cursor:pointer"><b>${i + 1}.</b> ${pLabel(p)} ${p.wlDringend ? '<span class="badge b-bad">dringend</span>' : ''}<br><span class="mut">${p.wlSeit ? `seit ${de(p.wlSeit)} (${diffDays(p.wlSeit, today())} Tage)` : ''}${p.wlNotiz ? ' · ' + esc(p.wlNotiz) : ''}</span></div><button class="btn sm pri" data-a="wlauf" data-id="${p.id}">▶ Aufnehmen</button></div>`).join('')}</div>`; }).join('');
+}
+function wlForm() {
+  const orte = live('einrichtungen').flatMap(e => e.bereiche.map(b => [`${e.id}|${b.id}`, `${e.name}${e.bereiche.length > 1 ? ' › ' + b.name : ''}`]));
+  const e0 = S.pf ? byId('einrichtungen', S.pf) : null;
+  openForm({ title: '⏳ Auf die Warteliste', saveLabel: 'Eintragen', obj: { wlSeit: today(), geschlecht: 'w', ort: e0 ? `${e0.id}|${e0.bereiche[0]?.id}` : '', wlDringend: '' }, fields: [
+    { k: 'name', l: 'Nachname', req: true }, { k: 'vorname', l: 'Vorname' }, { k: 'geschlecht', l: 'Geschlecht', t: 'select', o: [['w', 'weiblich'], ['m', 'männlich']] },
+    { k: 'ort', l: 'Einrichtung › Bereich', t: 'select', o: [['', '– bitte wählen –'], ...orte], req: true }, { k: 'zimmer', l: 'Zimmer (optional)' },
+    { k: 'wlNotiz', l: 'Notiz (z. B. Rezept kommt, nach Hüft-OP, PDL fragt nach)' }, { k: 'wlDringend', l: 'Dringlichkeit', t: 'select', o: [['', 'normal'], ['1', 'dringend']] }, { k: 'wlSeit', l: 'Angefragt am', t: 'date' }],
+    onSave: v => { const [eid, bid] = String(v.ort || '').split('|'); if (!eid) { toast('Bitte Einrichtung wählen'); return false; }
+      const p = { name: v.name.trim(), vorname: (v.vorname || '').trim(), geschlecht: v.geschlecht, einrichtungId: eid, bereichId: bid, zimmer: v.zimmer || '', status: 'warteliste', kostentraeger: 'GKV', minuten: MIN_DEF, sturz: 'niedrig', plan: [], bloecke: [], wlNotiz: v.wlNotiz || '', wlDringend: !!v.wlDringend, wlSeit: v.wlSeit || today() };
+      p.kuerzel = autoKuerzel(p); put('patienten', p); toast('⏳ Auf der Warteliste'); } });
+}
+
+/* ---------- 🟢 Teilnahme, Ausfälle & Alter ---------- */
+const AGE_BANDS = [['<70', 0, 69], ['70–79', 70, 79], ['80–89', 80, 89], ['90+', 90, 200]];
+const pAlter = p => p?.geb ? Math.floor(diffDays(p.geb, today()) / 365.25) : null;
+const pVerstorben = p => live('rezepte').some(r => r.patientId === p.id && /verstorb/i.test(r.abbruch?.grund || ''));
+const pGruppe = p => { const e = byId('einrichtungen', p.einrichtungId); return !isGKVp(p) ? 'privat' : (!e || e.typ === 'hb') ? 'hb' : 'heim'; };
+const isGKVp = p => (p.kostentraeger || 'GKV') === 'GKV';
+const ampelQ = q => q == null ? '' : q >= 0.9 ? 'ok' : q >= 0.75 ? 'warn' : 'bad';
+function teilnahme(jahr) {
+  const y = jahr || today().slice(0, 4), out = [];
+  const W = new Set(stTage().map(t => t.d)), h0 = stHist()?.tage?.[0]?.d || '9999', hL = stHist()?.tage?.slice(-1)[0]?.d || '0', TW = { worked: d => d < h0 ? !abwAm(d) && wd(d) <= 5 : d <= hL ? W.has(d) : !abwAm(d) && wd(d) <= 5 };
+  for (const p of live('patienten')) {
+    const vs = live('besuche').filter(v => v.patientId === p.id && v.datum.startsWith(y) && v.datum <= today());
+    const da = vs.filter(v => v.status === 'da'), app = vs.filter(v => !v.hist && v.status), abg = app.filter(v => v.status === 'abgesagt').length, ausf = app.filter(v => v.status === 'ausfall').length, appDa = app.filter(v => v.status === 'da').length;
+    if (da.length < 3 && abg + ausf === 0) continue;
+    // Regelmäßigkeit: Soll = alle Tage im Behandlungszeitraum jedes Rezepts, an denen du gearbeitet hast und die zu den Wochentagen des Patienten passen (normal 2×/Woche)
+    let soll = 0, ist = 0, luecken = 0;
+    const wc = {}; for (const v of da) wc[wd(v.datum)] = (wc[wd(v.datum)] || 0) + 1;
+    const pdays = Object.entries(wc).sort((a, b) => b[1] - a[1]).slice(0, 2).filter(([, c]) => c >= da.length * 0.15).map(([k]) => Number(k));
+    if (pdays.length === 1 && { 1: 4, 4: 1, 2: 5, 5: 2 }[pdays[0]]) pdays.push({ 1: 4, 4: 1, 2: 5, 5: 2 }[pdays[0]]); // Standard 2×/Woche: Mo+Do bzw. Di+Fr
+    const UB = live('unterbrechungen').filter(u => u.patientId === p.id);
+    const byR = {}; for (const v of da) (byR[v.rezeptId || '-'] ||= []).push(v.datum);
+    for (const [rid, ds] of Object.entries(byR)) { ds.sort(); const r = byId('rezepte', rid);
+      if (ds.length < 2) { ist += ds.length; soll += ds.length; continue; }
+      const frei = []; for (let i = 1; i < ds.length; i++) { const g = diffDays(ds[i - 1], ds[i]); if (r?.pausen?.[ds[i - 1]]) frei.push([ds[i - 1], ds[i]]); else if (g > 14) { let m = 0; for (let d = addDays(ds[i - 1], 1); d < ds[i]; d = addDays(d, 1)) if (pdays.includes(wd(d)) && TW.worked(d) && !UB.some(u => u.von <= d && (!u.bis || u.bis >= d))) m++; if (m >= 3) luecken++; } }
+      let exp = 0; for (let d = ds[0]; d <= ds[ds.length - 1]; d = addDays(d, 1)) { if (!pdays.includes(wd(d)) || !TW.worked(d)) continue; if (frei.some(([a, b]) => d > a && d < b)) continue; if (UB.some(u => u.von <= d && (!u.bis || u.bis >= d))) continue; exp++; }
+      ist += ds.length; soll += Math.max(ds.length, exp); }
+    const regel = soll ? Math.min(1, ist / soll) : null, treue = app.length >= 4 ? appDa / (appDa + abg + ausf) : null;
+    const score = regel ?? treue;
+    out.push({ p, da: da.length, abg, ausf, appN: app.length, treue, regel, luecken, score, alter: pAlter(p), tot: pVerstorben(p), gr: pGruppe(p), e: byId('einrichtungen', p.einrichtungId) });
+  }
+  return out.sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || b.da - a.da);
+}
+function teilnahmeMonate() {
+  const m = {}; for (const v of live('besuche').filter(v => !v.hist && v.status && v.datum <= today())) { const x = m[v.datum.slice(0, 7)] ||= { m: v.datum.slice(0, 7), da: 0, abg: 0, ausf: 0 }; if (v.status === 'da') x.da++; else if (v.status === 'abgesagt') x.abg++; else if (v.status === 'ausfall') x.ausf++; }
+  return Object.values(m).sort((a, b) => a.m < b.m ? -1 : 1);
+}
+function teilGruppen(T) {
+  const g = {}, add = (k, x) => { const o = g[k] ||= { n: 0, sc: 0, scN: 0, tot: 0, alt: 0, altN: 0, abg: 0, appN: 0 }; o.n++; if (x.score != null) { o.sc += x.score; o.scN++; } if (x.tot) o.tot++; if (x.alter != null) { o.alt += x.alter; o.altN++; } o.abg += x.abg + x.ausf; o.appN += x.appN; };
+  for (const x of T) { add('e:' + (x.gr === 'privat' ? 'Privat' : x.gr === 'hb' ? 'Hausbesuche' : x.e?.name || '–'), x); const b = x.alter == null ? null : AGE_BANDS.find(([, lo, hi]) => x.alter >= lo && x.alter <= hi); add('a:' + (b ? b[0] : 'ohne Geburtsdatum'), x); }
+  return g;
+}
+function teilnahmeCard(R) {
+  const T = teilnahme(), M = teilnahmeMonate(), sumA = M.reduce((s, x) => s + x.abg + x.ausf, 0), sumN = M.reduce((s, x) => s + x.da + x.abg + x.ausf, 0);
+  const n = { ok: T.filter(x => ampelQ(x.score) === 'ok').length, warn: T.filter(x => ampelQ(x.score) === 'warn').length, bad: T.filter(x => ampelQ(x.score) === 'bad').length };
+  const tot = T.filter(x => x.tot), totAlt = tot.filter(x => x.alter != null);
+  return `<div class="card"><div class="row"><h3 class="grow" style="margin:0 0 6px">🟢 Teilnahme & Ausfälle</h3><button class="btn sm pri" data-a="sub" data-k="teilnahme">Ranking ›</button></div>
+    <div class="tiles"><div class="tile" style="background:var(--okbg)"><span class="mut">zuverlässig (≥ 90 %)</span><b>${n.ok} Patienten</b></div><div class="tile" style="background:var(--warnbg)"><span class="mut">ab und zu (75–90 %)</span><b>${n.warn}</b></div><div class="tile" style="background:var(--badbg)"><span class="mut">oft weg (< 75 %)</span><b>${n.bad}</b></div></div>
+    <div style="margin-top:8px;font-size:14px">${sumN ? `Seit Erfassung in der App: <b>${Math.round(sumA / sumN * 100)} %</b> der Termine abgesagt/ausgefallen (${sumA} von ${sumN}) ≈ <b>${eur0(sumA * R.wertBE)} €</b> entgangener Wert.` : 'Absagen werden erfasst, sobald du in der Tour „Absage“/„Ausfall“ abhakst.'}
+    ${tot.length ? `<br>Verstorben 2026: <b>${tot.length}</b> Patienten${totAlt.length ? ` · Ø ${Math.round(totAlt.reduce((s, x) => s + x.alter, 0) / totAlt.length)} Jahre` : ''}.` : ''}</div></div>`;
+}
+function teilnahmeHTML() {
+  const R = stRechne(), all = teilnahme(), f = S.tf || '', T = all.filter(x => !f || (f === 'privat' ? x.gr === 'privat' : f === 'hb' ? x.gr === 'hb' : x.e?.id === f && x.gr === 'heim') && (S.tAktiv ? x.p.status === 'aktiv' : true));
+  const G = teilGruppen(all), M = teilnahmeMonate(), pc = q => q == null ? '–' : Math.round(q * 100) + ' %';
+  const chip = (k, l) => `<button class="chip${f === k ? ' auto' : ''}" data-a="tfilt" data-k="${k}">${esc(l)}</button>`;
+  const grRow = (k, o) => `<tr><td class="lab">${esc(k.slice(2))}</td><td>${o.n}</td><td>${o.altN ? Math.round(o.alt / o.altN) : '–'}</td><td><span class="badge b-${ampelQ(o.scN ? o.sc / o.scN : null)}">${pc(o.scN ? o.sc / o.scN : null)}</span></td><td>${o.appN ? Math.round(o.abg / o.appN * 100) + ' %' : '–'}</td><td>${o.tot || '–'}</td></tr>`;
+  const head = '<thead><tr><th class="lab">Gruppe</th><th>Pat.</th><th>Ø Alter</th><th>Teilnahme</th><th>Absagequote</th><th>✝</th></tr></thead>';
+  return `<div class="row" style="margin-bottom:10px">${backBtn()}<h2 class="grow" style="margin:0">🟢 Teilnahme-Ranking ${today().slice(0, 4)}</h2></div>
+  <div class="card mut" style="font-size:14px"><b>So wird gerechnet:</b> <b>Termintreue</b> = behandelt ÷ (behandelt + Absagen + Ausfälle) – erst seit du in der App abhakst. <b>Regelmäßigkeit</b> = Behandlungen ÷ mögliche Termine (2× pro Woche an den Wochentagen des Patienten, nur an Tagen, an denen du gearbeitet hast) – aus allen Daten inkl. Karteikarten. Urlaub, Krankenhaus und vermerkte Pausen zählen nicht. Ampel nach Regelmäßigkeit: 🟢 ≥ 90 % · 🟡 75–90 % · 🔴 < 75 %.</div>
+  <div class="chips" style="margin-bottom:8px">${chip('', 'Alle')}${live('einrichtungen').filter(e => e.typ !== 'hb').map(e => chip(e.id, e.name)).join('')}${chip('hb', 'Hausbesuche')}${chip('privat', 'Privat')}<button class="chip${S.tAktiv ? ' auto' : ''}" data-a="taktiv">nur aktive</button></div>
+  <div class="card">${T.map((x, i) => `<div class="li" data-a="openp" data-id="${x.p.id}" style="cursor:pointer;align-items:center"><span class="badge b-${ampelQ(x.score)}" style="min-width:28px;text-align:center">${i + 1}</span>
+    <div class="grow"><b>${esc(x.p.kuerzel)}</b>${x.tot ? ' ✝' : x.p.status !== 'aktiv' ? ` <span class="mut">(${esc(x.p.status)})</span>` : ''} <span class="mut">${x.alter != null ? x.alter + ' J.' : ''}</span><br>
+    <span class="mut" style="font-size:13px">${esc(x.gr === 'privat' ? 'Privat' : x.gr === 'hb' ? 'Hausbesuch' : x.e?.name || '')} · ${x.da} Beh.${x.abg + x.ausf ? ` · ${x.abg} Absage${x.abg === 1 ? '' : 'n'}${x.ausf ? `, ${x.ausf} Ausfall` : ''}` : ''}${x.luecken ? ` · ${x.luecken} Lücke${x.luecken > 1 ? 'n' : ''}` : ''}${x.treue != null ? ` · Termintreue ${pc(x.treue)}` : ''}</span></div>
+    <b style="font-size:18px;color:var(--${ampelQ(x.score) || 'mut'})">${pc(x.score)}</b></div>`).join('') || '<div class="mut">Keine Daten.</div>'}</div>
+  <div class="card"><h3 style="margin:0 0 6px">Nach Einrichtung</h3><div class="mx"><table>${head}<tbody>${Object.entries(G).filter(([k]) => k.startsWith('e:')).map(([k, o]) => grRow(k, o)).join('')}</tbody></table></div></div>
+  <div class="card"><h3 style="margin:0 0 6px">Nach Alter</h3><div class="mx"><table>${head}<tbody>${[...AGE_BANDS.map(b => 'a:' + b[0]), 'a:ohne Geburtsdatum'].filter(k => G[k]).map(k => grRow(k, G[k])).join('')}</tbody></table></div>
+    <p class="mut" style="margin:6px 0 0">✝ = Rezept mit Abbruchgrund „verstorben“. Für die Altersstatistik braucht der Patient ein Geburtsdatum (fehlende findest du im Daten-Check).</p></div>
+  ${M.length ? `<div class="card"><h3 style="margin:0 0 6px">Absagen pro Monat (in der App erfasst)</h3><div class="mx"><table><thead><tr><th class="lab">Monat</th><th>behandelt</th><th>Absagen</th><th>Ausfälle</th><th>Quote</th><th>entgangen ca.</th></tr></thead><tbody>${M.map(x => { const q = (x.abg + x.ausf) / ((x.da + x.abg + x.ausf) || 1); return `<tr><td class="lab">${ymLabel(x.m)}</td><td>${x.da}</td><td>${x.abg}</td><td>${x.ausf}</td><td><span class="badge b-${q <= 0.1 ? 'ok' : q <= 0.2 ? 'warn' : 'bad'}">${Math.round(q * 100)} %</span></td><td>${eur0((x.abg + x.ausf) * R.wertBE)} €</td></tr>`; }).join('')}</tbody></table></div></div>` : ''}`;
+}
+
+/* ---------- 💬 Business-Chat: KI mit Zugriff auf deine Zahlen (ohne Namen) ---------- */
+async function kiChatCall(system, messages, zweck = 'Business-Chat') {
+  const st = DB.settings; if (!st.kiKey) throw new Error('Kein API-Schlüssel hinterlegt (Mehr › KI).');
+  if (!navigator.onLine) throw new Error('Keine Internetverbindung.');
+  const model = st.kiModel || KI_MODEL;
+  const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-api-key': st.kiKey, 'anthropic-version': '2026-10-21', 'anthropic-dangerous-direct-browser-access': 'true' },
+    body: JSON.stringify({ model, max_tokens: 3000, system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }], output_config: { effort: 'medium' }, messages }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const m = j?.error?.message || ('Fehler ' + r.status); throw new Error(r.status === 401 ? 'API-Schlüssel ungültig.' : /credit|balance/i.test(m) ? 'Guthaben bei Anthropic aufgebraucht – bitte aufladen.' : m); }
+  const u = j.usage || {}, pr = KI_PRICE[model] || [2, 10];
+  const usd = (((u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) * 1.25 + (u.cache_read_input_tokens || 0) * 0.1) * pr[0] + (u.output_tokens || 0) * pr[1]) / 1e6, ym = today().slice(0, 7), log = JSON.parse(JSON.stringify(st.kiLog || {}));
+  const z = ((log[ym] ||= {})[zweck] ||= { n: 0, usd: 0 }); z.n++; z.usd = Math.round((z.usd + usd) * 1e5) / 1e5; S.kiLast = usd;
+  setSettings({ kiN: (st.kiN || 0) + 1, kiUsd: Math.round(((st.kiUsd || 0) + usd) * 1e5) / 1e5, kiLog: log });
+  const t = (j.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n').trim();
+  if (!t) throw new Error('Keine Antwort erhalten.'); return t;
+}
+/* Datenpaket: nur Zahlen, Patienten als P1, P2 … (Zuordnung bleibt im Gerät) */
+function chatKontext() {
+  const R = stRechne(), st = DB.settings, pc = q => q == null ? '–' : Math.round(q * 100) + '%', L = [], map = (DB.settings.kiChat || []).length ? { ...(DB.settings.kiChatMap || {}) } : {};
+  const inv = Object.fromEntries(Object.entries(map).map(([k, v]) => [v, k])); let nx = Math.max(0, ...Object.keys(map).map(k => Number(k.slice(1)) || 0));
+  L.push(`Stand: ${de(today(), 1)}. Mobiler Physiotherapeut (angestellt auf Provision ${st.provision} % nach ${st.opticaProz} % Abrechnungsgebühr, Fixum ${R.fix} €/Monat als Vorschuss; dazu selbstständig mit Privat-/Selbstzahlerpatienten als sektoraler Heilpraktiker). Steuerklasse I, kinderlos. Arbeitet in Pflegeheimen + Einzelhausbesuchen, feste Tour.`);
+  L.push('\n## Monate (Tagesbögen + App)\nMonat | Tage | Behandlungen | Std. (geschätzt) | Beh./Std. | Wert € | €/Std.');
+  for (const x of R.months) L.push(`${x.m} | ${x.tage} | ${x.n} | ${Math.round(x.hGes)} | ${(x.n / (x.hGes || 1)).toFixed(1)} | ${Math.round(x.wert)} | ${Math.round(x.stunde)}`);
+  L.push(`Gesamt: ${R.nGes} Behandlungen an ${R.tage.length} Tagen, ca. ${Math.round(R.hGes)} Std., Wert je Stunde ca. ${Math.round(R.wertGes / (R.hGes || 1))} €.`);
+  L.push('\n## Einrichtungen (Behandlungen gesamt, Anteil)'); const eS = {}; for (const x of R.months) for (const [k, v] of Object.entries(x.e)) eS[k] = (eS[k] || 0) + v;
+  for (const [k, l] of ST_EINR) if (eS[k]) L.push(`${l}: ${eS[k]} (${Math.round(eS[k] / R.nGes * 100)}%)`);
+  L.push('\n## Wochentage (Ø Behandlungen/Tag, Ø Std.)'); for (const [w, x] of Object.entries(R.wt)) L.push(`${TAGE[w]}: ${(x.n / x.tage).toFixed(1)} Beh., ${(x.h / x.tage).toFixed(1)} Std. (${x.tage} Tage)`);
+  L.push(`\n## Wert je Behandlung\nKasse (dein Anteil): ${eur(R.gkvBE)} € · Privat nach Kosten: ${eur(R.privatNetBE)} € (Privatumsatz ${eur0(R.privatU)} €, Kosten ${eur0(R.kosten)} €, Gewinn ${eur0(R.gewinn)} €, ${R.re.length} Rechnungen) · Privatanteil an Behandlungen ca. ${Math.round(R.qPriv * 100)}%.`);
+  const pp = privatPreise(); L.push(`Privatpreis je Termin: Heim ${eur(pp.heim)} €, zu Hause ${eur(pp.haus)} €. Kassen-Preise steigen 2027 um ${st.steigProz} %.`);
+  L.push('\n## Auszahlungen Anstellung (brutto erwartet → tatsächlich)'); for (const p of R.pay) L.push(`${p.m}: erwartet ${Math.round(p.soll)} €, ausgezahlt ${p.ist != null ? Math.round(p.ist) + ' € brutto' + (p.netto != null ? ' / ' + Math.round(p.netto) + ' € netto' : '') : 'offen'}`);
+  L.push(`Anstellung 2026 ca. ${eur0(R.anst)} € brutto.`);
+  try { if (feat('netto')) { const X = nettoJahr(R); L.push(`\n## Steuer (grob)\nEinbehaltene Lohnsteuer ca. ${eur0(X.einb)} €, Steuer gesamt inkl. Privat ca. ${eur0(X.sMit)} €, Vorauszahlungen ${eur0(nSet().vorauszahlung)} €, Saldo ${X.diff >= 0 ? 'Nachzahlung' : 'Erstattung'} ca. ${eur0(Math.abs(X.diff))} €. Von 1.000 € mehr Provision bleiben netto ca. ${eur0(nettoMonat(9500).netto - nettoMonat(8500).netto)} €. Rentenversicherung selbstständig ${stSet().drvMonat} €/Monat, Beitragsbemessungsgrenze 101.400 €.`); } } catch (e) {}
+  try { const P = monatsPrognose(R); L.push(`\n## Prognose laufender Monat\nbisher ${P.da}, noch geplant ca. ${P.plan} an ${P.tage} Tourtagen, Absagequote eingerechnet ${Math.round((1 - P.quote) * 100)}%.`); } catch (e) {}
+  const G = gSet(); L.push(`\n## Eigene Grenzen & Gesundheit\nmax. ${G.maxTag} Patienten/Tag, ${G.maxSchwer} schwere/Tag, ${G.maxWoche} Beh./Woche, ${G.maxStdWoche} Std./Woche.`);
+  for (const t of [1, 2, 3, 4, 5]) { const ps = geplantAm(t); if (ps.length) L.push(`Tourplan ${TAGE[t]}: ${ps.length} Patienten, davon ${ps.filter(p => p.belastung).length} körperlich schwer`); }
+  const gc = live('gcheck').sort(byDate).slice(-8); if (gc.length) L.push('Gesundheits-Check (0 gut – 3 stark, je Region): ' + gc.map(c => `${de(c.datum)}: ${GREG.map(([k, l]) => `${l.split(' ')[0]} ${c.w?.[k] ?? 0}`).join(', ')}, Energie ${c.energie}`).join(' | '));
+  for (const e of live('einrichtungen').filter(e => e.typ !== 'hb')) { const w = wlListe(e.id).length; L.push(`${e.name}: Kapazität ${e.kapazitaet || 'nicht festgelegt'}, aktive Patienten ${live('patienten').filter(p => p.status === 'aktiv' && p.einrichtungId === e.id).length}${w ? `, Warteliste ${w}` : ''}`); }
+  const T = teilnahme(); L.push(`\n## Patienten 2026 (pseudonymisiert)\nKürzel | Gruppe | Alter | Status | Behandlungen | Absagen/Ausfälle (App) | Regelmäßigkeit (Soll 2×/Woche) | Lücken | körperlich schwer | Kostenträger`);
+  T.forEach(x => { const k = inv[x.p.id] || 'P' + (++nx); map[k] = x.p.id; L.push(`${k} | ${x.gr === 'privat' ? 'Privat' : x.gr === 'hb' ? 'Hausbesuch' : x.e?.name || '–'} | ${x.alter ?? '?'} | ${x.tot ? 'verstorben' : x.p.status} | ${x.da} | ${x.abg}/${x.ausf} | ${pc(x.regel)} | ${x.luecken} | ${x.p.belastung ? 'ja' : 'nein'} | ${isGKVp(x.p) ? 'GKV' : 'Privat'}`); });
+  let km = 0; try { km = fbDaten().mon.reduce((s, x) => s + x.km, 0); } catch (e) {} if (km) L.push(`\nFahrten 2026: ca. ${Math.round(km)} km.`);
+  return { text: L.join('\n'), map };
+}
+const CHAT_SYS = ctx => `Du bist der persönliche Business- und Karriere-Coach eines mobilen Physiotherapeuten in Deutschland (angestellt auf Provision + selbstständig mit Privatpatienten, sektoraler Heilpraktiker). Du hast Zugriff auf seine echten Arbeitszahlen (unten). Patienten sind pseudonymisiert (P1, P2 …) – du kennst keine Namen und fragst auch nicht danach.
+Antworte auf Deutsch, per du, ehrlich und konkret, gern mit Zahlen aus den Daten und einer klaren Empfehlung. Kurz und strukturiert (Absätze oder kurze Listen mit „- “, **fett** für das Wichtigste), keine Tabellen. Rechne nach, wenn es um Geld oder Zeit geht, und sag, auf welchen Daten die Aussage beruht und wo sie unsicher ist (z. B. geschätzte Stunden).
+Denke ganzheitlich: Stundenlohn und Einkommen, aber auch seine Gesundheit und Belastungsgrenzen, Planbarkeit, Versorgung der Patienten und Fairness. Empfehlungen zu Patienten respektvoll formulieren (z. B. Warteliste, Frequenz anpassen, Gespräch mit Pflege) – niemanden abwerten. Keine Rechts- oder Steuerberatung im engeren Sinn: bei Steuer/Recht Größenordnungen nennen und auf Steuerberater verweisen. Erfinde keine Daten, die nicht unten stehen.
+
+=== SEINE DATEN ===
+${ctx}`;
+const chatMd = t => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/^#{1,4} (.+)$/gm, '<b>$1</b>').replace(/^[-•] (.+)$/gm, '<div style="padding-left:14px;text-indent:-10px">• $1</div>').replace(/<\/div>\n+(?=<div style="padding)/g, '</div>').replace(/<\/div>\n/g, '</div>').replace(/\n{2,}/g, '<div style="height:8px"></div>').replace(/\n/g, '<br>');
+const CHAT_IDEEN = ['Wo verdiene ich pro Stunde am meisten – und wo am wenigsten?', 'Welche Patienten kosten mich am meisten Zeit im Verhältnis zum Ertrag?', 'Lohnt es sich, Kassenplätze für jüngere Privatpatienten frei zu machen? Rechne es durch.', 'Wie könnte ich meine Tour besser planen?', 'Wie sieht 2027 aus, wenn alles so bleibt – und was wäre mein bester Hebel?', 'Passen meine Belastungsgrenzen zu meinen Zahlen und meiner Gesundheit?'];
+function chatHTML() {
+  const C = DB.settings.kiChat || [], ki = !!DB.settings.kiKey, map = DB.settings.kiChatMap || {};
+  const deP = t => t.replace(/\bP(\d{1,3})\b/g, (m) => { const p = byId('patienten', map[m]); return p ? `${m} (${p.kuerzel})` : m; });
+  return `<div class="row" style="margin-bottom:10px">${backBtn()}<h2 class="grow" style="margin:0">💬 Business-Chat</h2>${C.length ? '<button class="btn sm" data-a="chatneu">🗑 Neu</button>' : ''}</div>
+  <div class="card mut" style="font-size:13px">🔒 Die KI sieht nur Zahlen: Monate, Einrichtungen, Auszahlungen, Steuer-Schätzung, Grenzen, Gesundheits-Check und Patienten als <b>P1, P2 …</b> (Alter, Einrichtung, Teilnahme) – keine Namen, Kürzel oder Diagnosen. In deiner Antwort zeigt die App dazu dein Kürzel. <a data-a="chatdaten" style="color:var(--pri);font-weight:600">Was genau gesendet wird ›</a></div>
+  ${!ki ? '<div class="card">Für den Chat erst den API-Schlüssel eintragen (Mehr › KI).</div>' : ''}
+  ${C.length ? '' : `<div class="card"><b>Frag zum Beispiel:</b>${CHAT_IDEEN.map(q => `<div class="li" data-a="chatfrage" data-q="${esc(q)}" style="cursor:pointer"><span>💡</span><div class="grow">${esc(q)}</div></div>`).join('')}</div>`}
+  ${C.map(m => m.role === 'user' ? `<div style="display:flex;justify-content:flex-end;margin:8px 0"><div style="background:var(--pri);color:#fff;border-radius:14px 14px 4px 14px;padding:9px 12px;max-width:85%">${esc(m.content)}</div></div>`
+    : `<div class="card" style="border-radius:14px 14px 14px 4px;margin-right:6%;line-height:1.5">${chatMd(deP(m.content))}</div>`).join('')}
+  ${S.chatLaden ? '<div class="card mut">🤖 denkt nach … (10–40 Sek.)</div>' : ''}
+  <div class="card" style="position:sticky;bottom:70px"><textarea id="chatin" data-in="chatin" placeholder="Deine Frage …" style="display:block;width:100%;box-sizing:border-box;font:inherit;font-size:16px;min-height:60px;padding:10px;border:1px solid var(--line);border-radius:10px">${esc(S.chatEntwurf || '')}</textarea>
+    <div class="row" style="margin-top:6px;gap:6px"><button class="btn${CREC_AN ? ' danger' : ''}" data-a="chatmic">${CREC_AN ? '⏹' : '🎤'}</button><button class="btn pri grow" data-a="chatsend"${S.chatLaden || !ki ? ' disabled' : ''}>Senden</button></div></div>`;
+}
+async function chatSend(q) {
+  q = (q ?? document.getElementById('chatin')?.value ?? '').trim(); if (!q || S.chatLaden) return; if (!kiReady()) return;
+  if (CREC_AN) { CREC_AN = false; CREC?.stop(); }
+  const C = [...(DB.settings.kiChat || []), { role: 'user', content: q }]; S.chatEntwurf = ''; setSettings({ kiChat: C }); S.chatLaden = true; render();
+  try { const K = chatKontext(); setSettings({ kiChatMap: K.map }); const a = await kiChatCall(CHAT_SYS(K.text), C.slice(-12).map(m => ({ role: m.role, content: m.content })));
+    setSettings({ kiChat: [...C, { role: 'assistant', content: a }].slice(-30) }); }
+  catch (e) { toast('🤖 ' + (e.message || e), 7000); }
+  S.chatLaden = false; render(); setTimeout(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }), 50);
+}
+let CREC = null, CREC_AN = false;
+function chatMic() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR) return toast('Hier bitte das 🎤 der Tastatur benutzen.');
+  if (CREC_AN) { CREC_AN = false; CREC?.stop(); return; }
+  CREC_AN = true; let base = (document.getElementById('chatin')?.value || '').trimEnd(); if (base) base += ' ';
+  const set = v => { S.chatEntwurf = v; const t = document.getElementById('chatin'); if (t) t.value = v; };
+  const go = () => { const r = new SR(); r.lang = 'de-DE'; r.continuous = true; r.interimResults = true;
+    r.onresult = e => { let fin = '', tmp = ''; for (let i = e.resultIndex; i < e.results.length; i++) { const t = e.results[i][0].transcript; if (e.results[i].isFinal) fin += t.trim() + ' '; else tmp += t; } base += fin; set(base + tmp); };
+    r.onerror = e => { if (/not-allowed/.test(e.error)) { CREC_AN = false; toast('Mikrofon nicht erlaubt – Tastatur-🎤 nutzen.'); } };
+    r.onend = () => { if (CREC_AN) { try { go(); } catch { CREC_AN = false; render(); } } else { CREC = null; set(base.trimEnd()); render(); } };
+    r.start(); CREC = r; };
+  try { go(); } catch (e) { CREC_AN = false; } render();
 }
 
 /* ---------- 📁 Dokumente & Vorlagen ---------- */
@@ -2826,7 +3056,7 @@ function stRechne() {
   return { H, st, tage, q, ab, months, wt, gkvBE, privatU, kosten, kq, privatNetBE, qPriv, wertBE, pay, kumS, kumI, offen, istY, offY, anst, gewinn, drvRaum, drvSoll, drvIst, nGes, beJahr, hGes, wertGes, fix, re };
 }
 function statistikHTML() {
-  const head = `<div class="row" style="margin-bottom:10px">${backBtn()}<h2 class="grow" style="margin:0">📈 Statistik 2026</h2><button class="btn sm" data-a="statset">⚙️ Annahmen</button></div>`;
+  const head = `<div class="row" style="margin-bottom:10px">${backBtn()}<h2 class="grow" style="margin:0">📈 Statistik 2026</h2>${feat('chat') ? '<button class="btn sm pri" data-a="sub" data-k="chat">💬 Frag die KI</button>' : ''}<button class="btn sm" data-a="statset">⚙️ Annahmen</button></div>`;
   const imp = `<label class="btn sm" style="display:inline-block">📥 Historie-Datei einlesen<input type="file" accept=".json,application/json" data-ch="histimp" style="display:none"></label>`;
   if (!stHist() && !live('besuche').some(v => v.status === 'da')) return head + `<div class="card"><h3>Noch keine Daten</h3><p class="mut">Lies die Datei <b>statistik_2026.json</b> ein (Tagesbögen, Abgabelisten, Auszahlungen, Rechnungen – ohne Patientennamen). Sie wird verschlüsselt gespeichert und mit synchronisiert.</p>${imp}</div>`;
   const R = stRechne(), st = R.st;
@@ -2864,12 +3094,14 @@ function statistikHTML() {
   <div class="card"><h3>Behandlungen pro Monat</h3>${bars}</div>
   <div class="card"><h3>Monate</h3>${monT}<p class="mut" style="margin:6px 0 0">* Wert = Behandlungen × ${eur(R.wertBE)} € (Kasse ${eur(R.gkvBE)} € dein Anteil · Privat ${eur(R.privatNetBE)} € nach Kosten · Privatanteil ca. ${Math.round(R.qPriv * 100)} %). Stunden: von zu Hause los bis zurück – ruhige Tage früher, volle Tage später (⚙️ Annahmen).</p></div>
   <div class="card"><h3>Einrichtungen</h3>${einrT}</div>
+  ${feat('teilnahme') ? teilnahmeCard(R) : ''}
   <div class="card"><h3>Wochentage</h3>${wtCard}</div>
   ${gesundCard(R)}
   <div class="card"><h3>Abgegebene Rezepte (Kasse)</h3>${abT}<p class="mut" style="margin:6px 0 0">Umsatz nach deiner Preisliste inkl. 1,40 € je Rezept, Anteil = ${DB.settings.provision} % nach ${DB.settings.opticaProz} % Optica.</p></div>
   <div class="card"><h3>Auszahlung: erwartet und tatsächlich</h3>${payT}
     ${R.offen.length ? `<p style="margin:8px 0 0"><b>Noch offen:</b> ${R.offen.map(p => `Ende ${ymLabel(p.m)} ca. <b>${eur0(p.soll)} €</b>`).join(' · ')}</p>` : ''}
     <p class="mut" style="margin:6px 0 0">Fixum ${eur0(R.fix)} € ist Vorschuss. Einzelne Monate schwanken, wenn Optica später zahlt – entscheidend ist die Summe.</p></div>
+  ${feat('netto') ? nettoCard(R) : ''}
   <div class="card"><h3>Privat oder Kasse – was bringt dir eine Behandlung?</h3><div class="tiles">
     ${tile('Kassenpatient', eur(R.gkvBE) + ' €', `${DB.settings.provision} % nach Optica`)}
     ${tile('Privatpatient', eur(R.privatNetBE) + ' €', `${eur(st.privatBE)} € − ${Math.round(R.kq * 100)} % Kosten`)}
@@ -2877,7 +3109,7 @@ function statistikHTML() {
     <div class="row" style="margin-top:10px;align-items:center"><button class="btn sm" data-a="stmp" data-d="-1">−</button><b style="min-width:2ch;text-align:center">${st.mehrPrivat}</b><button class="btn sm" data-a="stmp" data-d="1">+</button><span class="grow">Privatbehandlungen pro Woche <b>statt</b> Kasse → <b style="color:var(--pri)">${delta >= 0 ? '+' : ''}${eur0(delta)} € im Jahr</b> (${st.wochen} Arbeitswochen), ohne mehr Stunden.</span></div>
     <p class="mut" style="margin:6px 0 0">${R.re.length} Rechnungen 2026 · Ø ${eur(R.privatU / (R.re.length || 1))} € · Privat-Umsatz ${eur0(R.privatU)} €</p></div>
   <div class="card"><h3>Prognose 2027 (gleiche Arbeitsmenge)</h3><div class="tiles">
-    ${tile('Anstellung', eur0(gkv27) + ' €', `+${eur(DB.settings.steigProz)} % GKV-Preise`)}
+    ${tile('Anstellung', eur0(gkv27) + ' €', `+${eur(DB.settings.steigProz)} % GKV-Preise${feat('netto') ? ` · ≈ ${eur0(nettoMonat(gkv27 / 12).netto)} € netto/Monat` : ''}`)}
     ${tile('Selbstständig', eur0(priv27 + delta) + ' €', Number(st.mehrPrivat) ? `inkl. ${st.mehrPrivat} Privat/Woche mehr` : 'wie 2026')}
     ${tile('Zusammen', eur0(gkv27 + priv27 + delta) + ' €', 'vor Steuern')}</div>
     <p class="mut" style="margin:6px 0 0">Grob gerechnet: Behandlungen hochgerechnet auf 12 Monate (${eur0(R.beJahr)} im Jahr aus den abgeschlossenen Monaten, Urlaub/Krankheit wie 2026). Die neue Zuzahlung (15 €) ändert deinen Anteil kaum.</p></div>
@@ -2888,7 +3120,7 @@ function statistikHTML() {
 }
 
 const SUB = {
-  feat: () => featHTML(), urlaub: () => urlaubHTML(), fahrten: () => fahrtenHTML(), ausgaben: () => ausgabenHTML(), datencheck: () => datencheckHTML(), hilfe: () => hilfeHTML(),
+  feat: () => featHTML(), teilnahme: () => teilnahmeHTML(), chat: () => chatHTML(), urlaub: () => urlaubHTML(), fahrten: () => fahrtenHTML(), ausgaben: () => ausgabenHTML(), datencheck: () => datencheckHTML(), hilfe: () => hilfeHTML(),
   sync: () => `<div class="row" style="margin-bottom:10px">${backBtn()}<h2 class="grow" style="margin:0">Sync & Sicherung</h2></div>
     <div class="card"><h3>☁️ Automatisch über Google Drive</h3>
       ${DB.settings.gClientId ? `<p class="mut">${VAULT.lastDrive ? `Letzter Abgleich auf diesem Gerät: <b>${new Date(VAULT.lastDrive).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })}</b>` : 'Auf diesem Gerät noch nicht verbunden.'}<br>Abgleich beim Entsperren, über ☁️ oben, und solange angemeldet automatisch nach Änderungen. Die Datei <b>${GFILE}</b> in deinem Drive ist verschlüsselt.</p>
@@ -3207,6 +3439,21 @@ const A = {
     { k: 'provision', l: 'Dein Anteil am Netto der Praxis (%)', t: 'number' }, { k: 'auszahlungMonate', l: 'Auszahlung nach … Monaten', t: 'number' }, { k: 'opticaProz', l: 'Optica-Gebühr (% vom Kassenanteil)', t: 'number' },
     { k: 'zzFixAlt', l: 'Zuzahlung je Verordnung bisher (€)', t: 'number' }, { k: 'zzAb', l: 'Neue Zuzahlung für Verordnungen ab', t: 'date' }, { k: 'zzFixNeu', l: 'Zuzahlung je Verordnung neu (€)', t: 'number' }],
     onSave: v => setSettings(v) }),
+  chatsend: () => chatSend(),
+  chatfrage: d => chatSend(d.q),
+  chatmic: () => chatMic(),
+  chatneu: () => { if (!confirm('Chatverlauf löschen und neu beginnen?')) return; setSettings({ kiChat: [], kiChatMap: {} }); render(); },
+  chatdaten: () => { const K = chatKontext(); openForm({ title: 'Das sieht die KI', saveLabel: 'OK', obj: {}, fields: [{ t: 'html', html: `<pre style="white-space:pre-wrap;font-size:12px;line-height:1.35;max-height:65vh;overflow:auto;background:#f8fafc;padding:8px;border-radius:8px">${esc(K.text)}</pre>` }], onSave: () => {} }); },
+  tfilt: d => { S.tf = d.k; render(); },
+  taktiv: () => { S.tAktiv = !S.tAktiv; render(); },
+  wlneu: () => wlForm(),
+  wlauf: d => { const p = byId('patienten', d.id); const np = put('patienten', { ...p, status: 'aktiv', wlAufgenommen: today() }); toast('▶ Aufgenommen – jetzt Tourplatz und Rezept eintragen', 5000); editPatient(np); },
+  nettoset: () => openForm({ title: '💶 Netto-Einstellungen', obj: { ...nSet(), kinderlos: nSet().kinderlos ? '1' : '' }, fields: [
+    { t: 'html', html: '<p class="mut">Steuerklasse I, gesetzlich krankenversichert. Den Zusatzbeitrag deiner Krankenkasse findest du auf der Gehaltsabrechnung oder bei der Kasse.</p>' },
+    { k: 'zb', l: 'KV-Zusatzbeitrag deiner Kasse (%)', t: 'number' }, { k: 'kist', l: 'Kirchensteuer', t: 'select', o: [['0', 'keine'], ['9', '9 % (z. B. Niedersachsen)'], ['8', '8 % (Bayern, BW)']] },
+    { k: 'kinderlos', l: 'Kinder', t: 'select', o: [['1', 'kinderlos (Pflege-Zuschlag)'], ['', 'mit Kind']] },
+    { k: 'vorauszahlung', l: 'Einkommensteuer-Vorauszahlungen 2026 bereits gezahlt (€)', t: 'number' }, { k: 'wkExtra', l: 'Weitere Werbungskosten Anstellung (€, z. B. Fortbildung, Arbeitsmittel)', t: 'number' }],
+    onSave: v => { setSettings({ netto: { zb: Number(String(v.zb).replace(',', '.')) || 2.9, kist: Number(v.kist) || 0, kinderlos: !!v.kinderlos, vorauszahlung: Number(v.vorauszahlung) || 0, wkExtra: Number(v.wkExtra) || 0 } }); } }),
   abwneu: () => abwForm(null),
   abwedit: d => abwForm(abwListe().find(a => a.id === d.id)),
   abwinfo: d => { S.doc = { id: 'abwesenheit', abwId: d.id }; openView({ type: 'docs' }); },
@@ -3431,6 +3678,7 @@ const IN = {
   dset: el => { S.draft[el.dataset.k] = el.value; },
   dfeld: el => { S.draft.felder[el.dataset.k] = el.value; },
   fset: el => { S.fall[el.dataset.k] = el.value; },
+  chatin: el => { S.chatEntwurf = el.value; },
   faxw: el => { S.fax.sel[el.dataset.id].wunsch = el.value; },
   rset: el => { S.rdraft[el.dataset.k] = el.value; },
   rpos: el => { const ps = S.rdraft.pos[Number(el.dataset.i)]; ps[el.dataset.k] = el.type === 'number' ? Number(el.value) : el.value; const s = $('#resum'); if (s) s.textContent = eur(reSumme(S.rdraft)); },
