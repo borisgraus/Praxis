@@ -88,6 +88,9 @@ svg.body{width:100%;max-width:480px;display:block;margin:0 auto;touch-action:man
 .bmot{margin-top:9px;font-size:14px}
 .bki{margin-top:9px;background:#fff;border-radius:12px;padding:10px 12px;font-size:15px;line-height:1.5;border-left:4px solid var(--pri)}
 .bspruch{margin-top:8px;font-size:14px;font-style:italic;color:var(--mut)}
+.abgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+.abd{display:flex;align-items:center;gap:7px;background:#f8fafc;border:1px solid var(--line);border-radius:10px;padding:8px 9px;font-size:16px;flex-wrap:wrap}
+.abn{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;border-radius:12px;background:var(--pri);color:#fff;font-size:12px;font-weight:700}
 .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
 .tile{background:#f8fafc;border:1px solid var(--line);border-radius:12px;padding:8px 10px;display:flex;flex-direction:column;gap:2px;flex:1;min-width:110px}
 .tile b{font-size:19px;color:var(--ink)}.tile .mut{font-size:12px}
@@ -158,7 +161,7 @@ table.vl td{border-bottom:1px solid var(--line);padding:6px 4px;vertical-align:t
    Aufbau: Hilfsfunktionen → Verschlüsselung/Speicher → Datenmodell →
            Fachlogik (Rezepte, Tour) → Druck/Fax → Ansichten → Aktionen
    ========================================================================= */
-const APP_VERSION = '0.40.1';
+const APP_VERSION = '0.42.0';
 const SCHEMA = 2;
 
 /* ---------- Hilfsfunktionen ---------- */
@@ -476,12 +479,22 @@ function tagWerte(d) {
 const hFmt = h => `${(Math.round(h * 4) / 4).toLocaleString('de-DE')} h`;
 function monatsAbschluss(ym) {
   const st = DB.settings;
-  const rows = live('rezepte').filter(r => r.abgegebenAm && r.abgegebenAm.slice(0, 7) === ym && isGKV(r))
+  const rows = live('rezepte').filter(r => r.abgegebenAm && abgM(r) === ym && isGKV(r))
     .map(r => ({ r, p: byId('patienten', r.patientId) || {}, a: rezeptAbrechnung(r) }))
     .sort((x, y) => String(x.p.name || x.p.kuerzel).localeCompare(y.p.name || y.p.kuerzel) || (x.r.datum < y.r.datum ? -1 : 1));
   const G = r2(rows.reduce((s, x) => s + x.a.gesamt, 0)), Z = r2(rows.reduce((s, x) => s + x.a.zz, 0)), K = r2(G - Z);
   const optica = r2(K * Number(st.opticaProz) / 100), netto = r2(K - optica + Z), anteil = r2(netto * Number(st.provision) / 100);
   return { rows, G, Z, K, optica, netto, anteil, praxis: r2(netto - anteil), einheiten: rows.reduce((s, x) => s + x.a.n, 0) };
+}
+/* Abgabemonat: bleibt offen, bis du ihn abschließt – danach zählt alles für den nächsten Monat */
+const abgM = r => r.abgabeMonat || (r.abgegebenAm || '').slice(0, 7);
+function offenerAbgabeMonat() { const A = DB.settings.abschluesse || {}; let m = DB.settings.abgabeMonat || today().slice(0, 7); while (A[m]) m = ymAdd(m, 1); return m; }
+function abgabeFelder() { const m = offenerAbgabeMonat(); if (DB.settings.abgabeMonat !== m) setSettings({ abgabeMonat: m }); return { abgegebenAm: today(), abgabeMonat: m, status: 'abgeschlossen' }; }
+function abgabeAbschliessen(ym) {
+  const m = monatsAbschluss(ym), nx = ymAdd(ym, 1);
+  if (!confirm(`Abgabe ${ymLabel(ym)} abschließen?\n\n${m.rows.length} Rezepte · ${eur(m.G)} € · dein Anteil ${eur(m.anteil)} €\n\nTipp: Übergabeliste vorher drucken. Danach zählen alle neuen Abgaben für ${ymLabel(nx)}.`)) return;
+  setSettings({ abschluesse: { ...(DB.settings.abschluesse || {}), [ym]: { am: today(), n: m.rows.length, be: m.einheiten, G: m.G, Z: m.Z, K: m.K, anteil: m.anteil } }, abgabeMonat: nx });
+  S.mon = ym; toast(`✅ ${ymLabel(ym)} abgeschlossen – ab jetzt zählt ${ymLabel(nx)}`, 5000); render();
 }
 function abgabeOffen() { return live('rezepte').filter(r => isGKV(r) && !r.abgegebenAm && rezDa(r).length && (rezeptInfo(r).rest <= 0 || r.status === 'abgeschlossen')); }
 const arztKurz = a => a ? (a.kurz || (a.anrede || '').replace(/^Sehr geehrte[r]?\s+(Herr\s+)?/, '') || a.name) : '';
@@ -650,7 +663,7 @@ function rezeptAbbruch(r) {
     { k: 'pauseBis', l: 'Pause bis (nur bei ⏸)', t: 'date' }],
     onSave: v => {
       if (v.abgabe && !uCheck(r)) return false; r = byId('rezepte', r.id);
-      put('rezepte', { ...r, status: 'abgeschlossen', abbruch: { datum: v.datum, grund: v.grund, notiz: v.notiz || '' }, ...(v.abgabe ? { abgegebenAm: today() } : {}) });
+      put('rezepte', { ...r, status: 'abgeschlossen', abbruch: { datum: v.datum, grund: v.grund, notiz: v.notiz || '' }, ...(v.abgabe ? abgabeFelder() : {}) });
       let w = v.weiter;
       if (w === 'auto') w = ABBRUCH_RAUS.includes(v.grund) ? 'archiv' : ABBRUCH_PAUSE.includes(v.grund) ? 'pause' : 'aktiv';
       const msg = p ? patientWeiter(p, w, v.pauseBis) : '';
@@ -1385,7 +1398,7 @@ function editRezept(r, pid) {
       { k: 'diagnose', l: 'Diagnose(n) mit ICD – wie auf der Rechnung, z. B. (S06.5) Subduralhämatom; (G62.9) Neuropathie', t: 'textarea' },
       { k: 'status', l: 'Status', t: 'select', o: [['aktiv', 'aktiv'], ['abgeschlossen', 'abgeschlossen']] },
     ],
-    onSave: v => { blankoFix(v); if (!r) askReaktiv(p); if (r?.abbruch && v.status === 'aktiv') { v.abbruch = null; v.abgegebenAm = null; } const alt = r ? [r.einheiten, r.blanko, r.datum].join() : null; put('rezepte', { ...(r || { patientId: p.id }), ...v }); if (alt !== null && alt !== [v.einheiten, v.blanko, v.datum].join()) reassign(r.patientId); if (v.blanko) toast(`Blanko: Ampel grün bis ${v.einheiten} BE · gültig bis ${de(addDays(v.datum, 112))}`, 5000); },
+    onSave: v => { blankoFix(v); if (!r) askReaktiv(p); if (r?.abbruch && v.status === 'aktiv') { v.abbruch = null; v.abgegebenAm = null; v.abgabeMonat = null; } const alt = r ? [r.einheiten, r.blanko, r.datum].join() : null; put('rezepte', { ...(r || { patientId: p.id }), ...v }); if (alt !== null && alt !== [v.einheiten, v.blanko, v.datum].join()) reassign(r.patientId); if (v.blanko) toast(`Blanko: Ampel grün bis ${v.einheiten} BE · gültig bis ${de(addDays(v.datum, 112))}`, 5000); },
     onDelete: r ? () => { if (!confirm('Rezept löschen? Quittierte Besuche bleiben im Verlauf, verlieren aber die Zuordnung.')) return false; del('rezepte', r.id); return true; } : null });
 }
 function folgeRezept(pid) {
@@ -1619,23 +1632,27 @@ function editVertrag(p) {
 
 /* ---------- GKV-Monatsabschluss ---------- */
 function monatHTML() {
-  const ym = S.mon || today().slice(0, 7), m = monatsAbschluss(ym), st = DB.settings, off = abgabeOffen();
+  const ym = S.mon || offenerAbgabeMonat(), m = monatsAbschluss(ym), st = DB.settings, off = abgabeOffen(), OM = offenerAbgabeMonat(), zu = st.abschluesse?.[ym], last = Object.keys(st.abschluesse || {}).sort().pop();
   const L = (a, b, cls = '') => `<tr><td class="${cls}">${a}</td><td style="text-align:right" class="${cls}">${b}</td></tr>`;
   return `<div class="row" style="margin-bottom:10px">${backBtn()}<h2 class="grow" style="margin:0">GKV-Monatsabschluss</h2></div>
-  <div class="card"><div class="row"><button class="btn sm" data-a="monm" data-n="-1">◀</button><b class="grow" style="text-align:center">${ymLabel(ym)}</b><button class="btn sm" data-a="monm" data-n="1">▶</button></div>
+  <div class="card"><div class="row"><button class="btn sm" data-a="monm" data-n="-1">◀</button><b class="grow" style="text-align:center">Abgabe ${ymLabel(ym)}</b><button class="btn sm" data-a="monm" data-n="1">▶</button></div>
+    ${zu ? `<div class="row" style="margin-top:8px;align-items:center;background:var(--okbg);border-radius:10px;padding:8px 10px"><span class="grow">✅ <b>Abgeschlossen</b> am ${de(zu.am, 1)} – neue Abgaben zählen für ${ymLabel(OM)}</span>${ym === last ? '<button class="btn sm" data-a="monreopen">↩ wieder öffnen</button>' : ''}</div>`
+      : ym === OM ? `<div class="row" style="margin-top:8px;align-items:center;background:var(--${ym < today().slice(0, 7) ? 'warnbg' : 'pri2'});border-radius:10px;padding:8px 10px"><span class="grow">📤 <b>Offener Abgabemonat</b>${ym < today().slice(0, 7) ? ' – noch nicht abgeschlossen!' : ''}<br><span class="mut" style="font-size:13px">Alles, was du jetzt abgibst, zählt hierhin. Nach dem Übergeben abschließen.</span></span><button class="btn sm pri" data-a="monclose"${m.rows.length ? '' : ' disabled'}>✅ Abschließen</button></div>`
+      : ym > OM ? `<div class="mut" style="margin-top:8px">Noch nicht dran – offen ist ${ymLabel(OM)}.</div>` : ''}
     <table class="vl" style="margin-top:10px">
     ${L(`Abgegebene Rezepte`, `${m.rows.length} (${m.einheiten} Behandlungen)`)}
-    ${L('<b>Gesamtumsatz (100 %)</b>', `<b>${eur(m.G)} €</b>`)}
-    ${L('davon Zuzahlungen – stellt die Praxis in Rechnung', `${eur(m.Z)} €`, 'mut')}
-    ${L('davon Kassenanteil → Optica', `${eur(m.K)} €`, 'mut')}
+    ${L('<b>① Gesamtsumme mit Zuzahlung</b>', `<b>${eur(m.G)} €</b>`)}
+    ${L('② davon Zuzahlungen – stellt die Praxis den Patienten in Rechnung', `${eur(m.Z)} €`, 'mut')}
+    ${L('<b>③ Summe ohne Zuzahlung → geht an Optica</b><br><span class="mut" style="font-size:12px">diese Zahl sollte Theorg bei deinem Kollegen zeigen</span>', `<b>${eur(m.K)} €</b>`)}
     ${L(`abzgl. Optica-Gebühr ${eur(st.opticaProz)} % vom Kassenanteil`, `− ${eur(m.optica)} €`)}
     ${L('Netto bei der Praxis (Kasse nach Optica + Zuzahlungen)', `${eur(m.netto)} €`)}
     ${L(`<b>Dein Anteil ${eur(st.provision)} %</b>`, `<b style="color:var(--pri)">${eur(m.anteil)} €</b>`)}
     ${L(`Praxis ${eur(100 - st.provision)} %`, `${eur(m.praxis)} €`, 'mut')}
+    ${feat('netto') && m.anteil ? (() => { const fx = Number(stHist()?.fixum) || 1324, b = Math.max(fx, m.anteil), n = nettoMonat(b); return L(`≈ <b>Netto für dich</b> (Steuerklasse I, Barmer ${eur(nSet().zb)} %${Number(nSet().kist) ? '' : ', ohne Kirchensteuer'})<br><span class="mut" style="font-size:12px">${eur(b)} € brutto − ${eur(n.sv)} € Sozialvers. − ${eur(n.lst)} € Lohnsteuer${n.soli ? ` − ${eur(n.soli)} € Soli` : ''}${n.kist ? ` − ${eur(n.kist)} € KiSt` : ''}</span>`, `<b>${eur(n.netto)} €</b>`); })() : ''}
     ${L('💰 Auszahlung voraussichtlich', `<b>Ende ${ymLabel(ymAdd(ym, Number(st.auszahlungMonate) || 2))}</b>`)}</table>
     <div class="row" style="margin-top:10px"><button class="btn pri" data-a="monprint">🖨 Übergabeliste</button><button class="btn" data-a="monpdf">📄 PDF</button><button class="btn sm" data-a="preiseset">⚙ % ändern</button></div></div>
-  ${off.length ? `<div class="card"><div class="row"><h3 class="grow" style="margin:0">Fertig, noch nicht abgegeben · ${off.length}</h3><button class="btn sm pri" data-a="alleab">📤 Alle heute abgeben</button></div>
-    ${off.map(r => { const p = byId('patienten', r.patientId), a = rezeptAbrechnung(r); return `<div class="li"><div class="grow">${pLabel(p)}<br><span class="mut">${esc(rzKurz(r))} · ${a.n}x · ${eur(a.gesamt)} €</span></div><button class="btn sm" data-a="rzabgabe" data-id="${r.id}">📤</button></div>`; }).join('')}</div>` : ''}
+  ${off.length ? `<div class="card"><div class="row"><h3 class="grow" style="margin:0">Fertig, noch nicht abgegeben · ${off.length}</h3><button class="btn sm pri" data-a="abstart">✍ Abschreiben</button><button class="btn sm" data-a="alleab">📤 Alle heute abgeben</button></div>
+    ${off.map(r => { const p = byId('patienten', r.patientId), a = rezeptAbrechnung(r); return `<div class="li"><div class="grow" data-a="abstart" data-id="${r.id}" style="cursor:pointer">${pLabel(p)}<br><span class="mut">${esc(rzKurz(r))} · ${a.n}x · ${eur(a.gesamt)} €</span></div><button class="btn sm" data-a="rzabgabe" data-id="${r.id}">📤</button></div>`; }).join('')}</div>` : ''}
   <div class="card"><h3>Rezepte ${ymLabel(ym)}</h3>${m.rows.map(({ r, p, a }) => `<div class="li"><div class="grow">${pLabel(p)}<br><span class="mut">VO ${de(r.datum)} · ${esc(r.heilmittel)} ${a.n}x${a.hbText ? ' + ' + esc(a.hbText) : ''}${a.exText ? ' + ' + esc(a.exText) : ''} · abgegeben ${de(r.abgegebenAm)}</span>${reAdr(p) && !a.befreit ? `<br><span class="badge b-blue" style="white-space:normal">↳ Rechnung an: ${esc(reAdr(p))}</span>` : ''}</div>
     <div style="text-align:right;font-size:14px"><b>${eur(a.gesamt)} €</b><br><span class="mut">ZZ ${a.befreit ? 'befreit' : eur(a.zz)}</span></div><button class="btn sm" data-a="rzabgabe" data-id="${r.id}" title="Abgabe rückgängig">↩</button></div>`).join('') || '<div class="mut">In diesem Monat noch nichts abgegeben.</div>'}</div>
   <p class="mut">Preise je Behandlungstag (ab ${de(st.steigAb, 1)} mit +${eur(st.steigProz)} %), Zuzahlung je Einheit gerundet + ${eur(st.zzFixAlt)} € bzw. ${eur(st.zzFixNeu)} € je VO. Bitte mit der ersten echten Praxisabrechnung gegenprüfen.</p>`;
@@ -1653,7 +1670,7 @@ function renderMonat(ym) {
     if (y > 270) head(); const x = cur.x; setF(x, pt);
     const C = (t, k, al) => { x.textAlign = al || 'left'; x.fillText(t, X[k], y); x.textAlign = 'left'; };
     C(String(i + 1), 'nr'); C(`${p.name || p.kuerzel || ''}${p.vorname ? ', ' + p.vorname : ''}`.slice(0, 32), 'pat'); C(de(p.geb), 'geb'); C(de(r.datum), 'vo');
-    C(`${r.heilmittel}${a.hbText ? ' + ' + hbKurz(r) : ''}${r.blanko ? ' + PD' : ''}${r.bericht ? ' + Ber.' : ''}`, 'hm'); C(String(a.n), 'anz', 'right'); C(eur(a.gesamt), 'ges', 'right'); C(a.befreit ? 'befr.' : eur(a.zz), 'zz', 'right'); C(eur(a.kasse), 'ka', 'right');
+    C(`${r.heilmittel}${a.hbText ? ' + ' + hbKurz(r) : ''}${r.blanko ? ' + PD' : ''}${r.berichtSchriftlich ? ' + Ber.' : r.bericht ? ' + ÜG' : ''}`, 'hm'); C(String(a.n), 'anz', 'right'); C(eur(a.gesamt), 'ges', 'right'); C(a.befreit ? 'befr.' : eur(a.zz), 'zz', 'right'); C(eur(a.kasse), 'ka', 'right');
     y += lh;
     if (reAdr(p) && !a.befreit) {
       const ls = wrapRich(x, [{ t: '↳ Zuzahlungsrechnung an: ', b: 1 }, { t: reAdr(p) }], R - X.pat, 8.5);
@@ -1668,7 +1685,7 @@ function renderMonat(ym) {
   const nAdr = m.rows.filter(({ p, a }) => reAdr(p) && !a.befreit).length;
   if (nAdr) { setF(x, 9, { i: 1 }); x.fillText(`Hinweis: Bei ${nAdr} Patient${nAdr > 1 ? 'en' : ''} geht die Zuzahlungsrechnung an eine abweichende Adresse (siehe ↳).`, L, y - 4); y += 4; }
   const S2 = (a, b, bold) => { setF(x, 10.5, { b: bold }); x.fillText(a, L + 60, y); x.textAlign = 'right'; x.fillText(b, R, y); x.textAlign = 'left'; y += 6.2; };
-  S2('Gesamtumsatz (100 %)', `${eur(m.G)} €`, 1); S2('davon Zuzahlungen (Rechnung durch Praxis)', `${eur(m.Z)} €`); S2('davon Kassenanteil (→ Optica)', `${eur(m.K)} €`);
+  S2('Gesamtsumme mit Zuzahlung', `${eur(m.G)} €`, 1); S2('davon Zuzahlungen (Rechnung durch Praxis)', `${eur(m.Z)} €`); S2('Summe ohne Zuzahlung (→ Optica)', `${eur(m.K)} €`, 1);
   S2(`abzgl. Optica ${eur(st.opticaProz)} % vom Kassenanteil`, `− ${eur(m.optica)} €`); S2('Netto Praxis', `${eur(m.netto)} €`, 1);
   S2(`Anteil ${st.name} ${eur(st.provision)} %`, `${eur(m.anteil)} €`, 1); S2(`Anteil Praxis ${eur(100 - st.provision)} %`, `${eur(m.praxis)} €`);
   y += 3; S2('Auszahlung voraussichtlich', `Ende ${ymLabel(ymAdd(ym, Number(st.auszahlungMonate) || 2))}`);
@@ -1796,9 +1813,9 @@ function berichteHTML() {
   const reCard = `<div class="card"><h3>💶 Rechnungen · offen ${offen.length} = ${eur(offen.reduce((s, r) => s + (r.summe || 0), 0))} €</h3>
     ${fertig.map(r => { const p = byId('patienten', r.patientId); return `<div class="li"><div class="grow">${pLabel(p)}<br><span class="mut">${esc(rzKurz(r))} · ${r.abbruch ? `abgebrochen (${rezDa(r).length} BE)` : 'vollständig'} – noch keine Rechnung</span></div><button class="btn sm pri" data-a="newre" data-id="${r.id}">💶 Rechnung</button></div>`; }).join('')}
     ${res.slice(0, 20).map(rc => { const p = byId('patienten', rc.patientId); return `<div class="li" data-a="openre" data-id="${rc.id}" style="cursor:pointer"><div class="grow"><b>${esc(rc.nr)}</b> · ${p ? pLabel(p) : '?'}<br><span class="mut">${de(rc.datum, 1)} · ${eur(rc.summe)} €</span></div>${rc.status === 'bezahlt' ? '<span class="badge b-ok">bezahlt</span>' : '<span class="badge b-warn">offen</span>'}${feat('mahnung') && reUeberfaellig(rc) ? `<button class="btn sm" data-a="remind" data-id="${rc.id}" title="Zahlungserinnerung">🔔${rc.erinnert ? ' ' + de(rc.erinnert).slice(0, 5) : ''}</button>` : ''}</div>`; }).join('') || (fertig.length ? '' : '<div class="mut">Noch keine Rechnungen. Erstellen: Patient › Rezeptkarte › 💶 Rechnung.</div>')}</div>`;
-  const ym = today().slice(0, 7), mm = monatsAbschluss(ym), offAb = abgabeOffen().length;
-  const monCard = `<div class="card" data-a="openmon" style="cursor:pointer"><div class="row"><div class="grow"><h3 style="margin:0 0 4px">📊 GKV-Monatsabschluss ${ymLabel(ym)}</h3>
-    <span class="mut">${mm.rows.length} Rezepte abgegeben · Umsatz ${eur(mm.G)} € · dein Anteil <b style="color:var(--pri)">${eur(mm.anteil)} €</b> (Auszahlung ca. Ende ${ymLabel(ymAdd(ym, Number(DB.settings.auszahlungMonate) || 2))})${offAb ? ` · <b>${offAb} fertig, noch nicht abgegeben</b>` : ''}</span></div><span class="mut">›</span></div></div>`;
+  const ym = offenerAbgabeMonat(), mm = monatsAbschluss(ym), offAb = abgabeOffen().length;
+  const monCard = `<div class="card" data-a="openmon" style="cursor:pointer"><div class="row"><div class="grow"><h3 style="margin:0 0 4px">📊 GKV-Abgabe ${ymLabel(ym)}${ym < today().slice(0, 7) ? ' <span class="badge b-warn">noch offen</span>' : ''}</h3>
+    <span class="mut">${mm.rows.length} Rezepte abgegeben · Umsatz ${eur(mm.G)} € · dein Anteil <b style="color:var(--pri)">${eur(mm.anteil)} €</b> (Auszahlung ca. Ende ${ymLabel(ymAdd(ym, Number(DB.settings.auszahlungMonate) || 2))})${offAb ? ` · <b data-a="abstart" style="cursor:pointer;color:var(--pri)">${offAb} fertig, noch nicht abgegeben – ✍ abschreiben ›</b>` : ''}</span></div><span class="mut">›</span></div></div>`;
   const statCard = `<div class="card" data-a="openstat" style="cursor:pointer"><div class="row"><div class="grow"><h3 style="margin:0 0 4px">📈 Statistik & Businessplan</h3><span class="mut">Monate, Einrichtungen, Auszahlungen, Privat vs. Kasse, €/Stunde, Prognose 2027</span></div><span class="mut">›</span></div></div>`;
   const docCard = `<div class="card" data-a="opendocs" style="cursor:pointer"><div class="row"><div class="grow"><h3 style="margin:0 0 4px">📁 Dokumente & Vorlagen</h3><span class="mut">Rahmenbedingungen fürs Heim, Terminabsagen, Datenschutzinformation</span></div><span class="mut">›</span></div></div>`;
   const fs = live('faelle').sort(byDate).reverse().slice(0, 4);
@@ -2187,6 +2204,7 @@ function buddyItems(d, blocks) {
   const eIds = [...new Set(blocks.map(b => b.einrichtungId))];
   // Abgabe & Monatsende
   const ab = abgabeOffen().length, ld = new Date(parseISO(d).getFullYear(), parseISO(d).getMonth() + 1, 0).getDate(), tagImMon = parseISO(d).getDate();
+  { const OM = offenerAbgabeMonat(); if (OM < td.slice(0, 7)) it.push({ ic: '✅', t: `Abgabe <b>${ymLabel(OM)}</b> ist noch offen – nach dem Übergeben im Monatsabschluss abschließen, damit ${ymLabel(ymAdd(OM, 1))} sauber neu startet.`, a: 'openmon', f: `Abgabemonat ${ymLabel(OM)} noch nicht abgeschlossen` }); }
   if (ab) it.push({ ic: '📤', t: `<b>${ab} Rezept${ab > 1 ? 'e' : ''} fertig</b> – ${tagImMon >= ld - 3 ? 'Monatsende! Heute abgeben, sonst rutscht es in den nächsten Monat.' : 'kannst du abgeben.'}`, a: 'openmon', f: `${ab} Rezepte fertig zum Abgeben${tagImMon >= ld - 3 ? ' – Monatsende, heute abgeben' : ''}` });
   else if (tagImMon >= ld - 2) it.push({ ic: '🗓️', t: 'Monatsende – denk an die Übergabeliste für die Praxis.', a: 'openmon', f: 'Monatsende: Übergabeliste für die Praxis' });
   // Folgerezepte
@@ -2539,7 +2557,7 @@ function hilfeHTML() {
 }
 
 /* ---------- 💶 Netto & Steuer (Steuerklasse I, Stand 2026) ---------- */
-const N_DEF = { zb: 2.9, kist: 0, kinderlos: true, vorauszahlung: 0, wkExtra: 0 };
+const N_DEF = { zb: 3.29, kist: 0, kinderlos: true, vorauszahlung: 0, wkExtra: 0 };
 const nSet = () => ({ ...N_DEF, ...(DB.settings.netto || {}) });
 function estTarif(x) { x = Math.floor(Math.max(0, x)); // § 32a EStG 2026
   if (x <= 12348) return 0; if (x <= 17799) { const y = (x - 12348) / 1e4; return Math.floor((914.51 * y + 1400) * y); }
@@ -2765,6 +2783,31 @@ function chatMic() {
     r.onend = () => { if (CREC_AN) { try { go(); } catch { CREC_AN = false; render(); } } else { CREC = null; set(base.trimEnd()); render(); } };
     r.start(); CREC = r; };
   try { go(); } catch (e) { CREC_AN = false; } render();
+}
+
+/* ---------- ✍ Abschreib-Modus: fertige Rezepte nacheinander übertragen & abgeben ---------- */
+function abschreibListe() { return abgabeOffen().map(r => ({ r, p: byId('patienten', r.patientId) || {} })).sort((a, b) => String(a.p.name || a.p.kuerzel).localeCompare(b.p.name || b.p.kuerzel)); }
+function abschreibText(r, p) {
+  const ds = rezDa(r).map(v => v.datum).sort(), pz = r.pausen || {};
+  return [`${pName(p) || p.kuerzel} – ${rzKurz(r)}`, ...ds.map((d, i) => `${i + 1}. ${TAGE[wd(d)]} ${de(d, 1)}${i === 0 && r.blanko ? ' (PD + Behandlung)' : ''}${i > 0 && pz[ds[i - 1]] ? ` – Unterbrechung ${pz[ds[i - 1]]}` : ''}`)].join('\n');
+}
+function abschreibHTML() {
+  const L = abschreibListe(), head = t => `<div class="row" style="margin-bottom:10px">${backBtn()}<h2 class="grow" style="margin:0">✍ Abschreiben ${t}</h2></div>`;
+  if (!L.length) return head('') + `<div class="card" style="background:var(--okbg);border-color:transparent">✅ Alle fertigen Rezepte sind abgegeben.</div>`;
+  const i = Math.max(0, Math.min(S.abIdx || 0, L.length - 1)); S.abIdx = i;
+  const { r, p } = L[i], ds = rezDa(r).map(v => v.datum).sort(), pz = r.pausen || {}, a = rezeptAbrechnung(r), arzt = byId('aerzte', r.arztId || p.arztId);
+  const info = [a.hbText ? `🏠 ${esc(a.hbText)}` : '', r.blanko ? '🩺 Blanko – PD am 1. Termin' : '', r.berichtSchriftlich ? '📄 Bericht (schriftl. Anforderung)' : r.bericht ? '📄 Bericht angekreuzt → Übermittlungsgebühr' : '',
+    a.befreit ? '✅ zuzahlungsbefreit' : `💶 Zuzahlung ${eur(a.zz)} €`, p.unterschrift ? `✍ Unterschrift durch ${esc(UNT[p.unterschrift] || p.unterschrift)}${r.uVermerkt ? ' (vermerkt)' : ' – <b>auf dem Rezept vermerken!</b>'}` : '',
+    r.abbruch ? `⏹ Abgebrochen ${de(r.abbruch.datum)}: ${esc(r.abbruch.grund || '')}` : ''].filter(Boolean);
+  return head(`${i + 1} / ${L.length}`) + `
+  <div class="card"><div class="row" style="align-items:center"><div class="grow"><b style="font-size:18px">${esc(pName(p) || p.kuerzel)}</b> <span class="mut">${esc(p.kuerzel || '')}</span><br><span class="mut">${esc(rzKurz(r))}${arzt ? ' · ' + esc(arztKurz(arzt)) : ''}</span></div><button class="btn sm" data-a="openp" data-id="${p.id}">👤 Akte</button></div>
+    ${info.length ? `<div style="margin-top:8px;display:flex;flex-direction:column;gap:3px;font-size:14px">${info.map(x => `<div>${x}</div>`).join('')}</div>` : ''}</div>
+  <div class="card"><div class="row" style="align-items:center;margin-bottom:6px"><h3 class="grow" style="margin:0">Behandlungstage · ${ds.length}</h3><button class="btn sm" data-a="abcopy">📋 Kopieren</button></div>
+    <div class="abgrid">${ds.map((d, k) => `<div class="abd"><span class="abn">${k + 1}</span><b>${de(d, 1)}</b> <span class="mut">${TAGE[wd(d)]}</span>${k === 0 && r.blanko ? ' <span class="badge b-blue">PD</span>' : ''}${k > 0 && pz[ds[k - 1]] ? ` <span class="badge b-warn">⏸ ${esc(pz[ds[k - 1]])}</span>` : ''}</div>`).join('')}</div></div>
+  <div class="row" style="gap:6px;position:sticky;bottom:70px;background:var(--bg);padding:6px 0">
+    <button class="btn" data-a="abnav" data-n="-1"${i === 0 ? ' disabled' : ''}>←</button>
+    <button class="btn pri grow" data-a="abgabeweiter" data-id="${r.id}">📤 Übertragen & abgeben${i < L.length - 1 ? ' → weiter' : ''}</button>
+    <button class="btn" data-a="abnav" data-n="1"${i >= L.length - 1 ? ' disabled' : ''} title="Überspringen">→</button></div>`;
 }
 
 /* ---------- 📁 Dokumente & Vorlagen ---------- */
@@ -3017,11 +3060,12 @@ function stZeileWert(a) {
   return a.n * (L(ST_HM[a.hm] || 'L-KG') + L(ST_HB[a.hb] || 'L-HBS')) + (a.bl ? L('L-PD') : 0) + L('L-UEM');
 }
 function stAbgaben() {
-  const H = stHist(), st = DB.settings, f = (1 - Number(st.opticaProz) / 100) * Number(st.provision) / 100, M = {};
-  for (const a of H?.abgaben || []) { const x = M[a.m] ||= { m: a.m, vo: 0, n: 0, g: 0, hb: 0 }; x.vo++; x.n += a.n; x.g += stZeileWert(a); if (a.hb === 'HB') x.hb += a.n; }
-  const appM = new Set(live('rezepte').filter(r => r.abgegebenAm && isGKV(r)).map(r => r.abgegebenAm.slice(0, 7)));
+  const H = stHist(), st = DB.settings, op = Number(st.opticaProz) / 100, pv = Number(st.provision) / 100, M = {};
+  // Zuzahlung je Rezept: in den Abgabelisten nicht vermerkt → Erwartungswert (Feb–Apr: 44 % der Rezepte zuzahlungspflichtig, 10 % + 10 € je VO); wird wie alles 65/35 geteilt, Optica nur auf den Kassenanteil
+  for (const a of H?.abgaben || []) { const x = M[a.m] ||= { m: a.m, vo: 0, n: 0, g: 0, zz: 0, hb: 0 }, g = stZeileWert(a); x.vo++; x.n += a.n; x.g += g; x.zz += 0.44 * (0.1 * g + 10); if (a.hb === 'HB') x.hb += a.n; }
+  const appM = new Set(live('rezepte').filter(r => r.abgegebenAm && isGKV(r)).map(abgM));
   for (const ym of appM) if (!M[ym]) { const mm = monatsAbschluss(ym); M[ym] = { m: ym, vo: mm.rows.length, n: mm.einheiten, g: mm.G, hb: 0, app: 1, anteil: mm.anteil }; }
-  for (const x of Object.values(M)) { x.g = r2(x.g); if (x.anteil == null) x.anteil = r2(x.g * f); x.aus = H?.auszahlungsMonat?.[x.m] || ymAdd(x.m, Number(st.auszahlungMonate) || 2); }
+  for (const x of Object.values(M)) { x.g = r2(x.g); if (x.anteil == null) x.anteil = r2((x.g - op * (x.g - (x.zz || 0))) * pv); x.aus = H?.auszahlungsMonat?.[x.m] || ymAdd(x.m, Number(st.auszahlungMonate) || 2); }
   return Object.values(M).sort((a, b) => a.m < b.m ? -1 : 1);
 }
 function stRechne() {
@@ -3120,7 +3164,7 @@ function statistikHTML() {
 }
 
 const SUB = {
-  feat: () => featHTML(), teilnahme: () => teilnahmeHTML(), chat: () => chatHTML(), urlaub: () => urlaubHTML(), fahrten: () => fahrtenHTML(), ausgaben: () => ausgabenHTML(), datencheck: () => datencheckHTML(), hilfe: () => hilfeHTML(),
+  abschreib: () => abschreibHTML(), feat: () => featHTML(), teilnahme: () => teilnahmeHTML(), chat: () => chatHTML(), urlaub: () => urlaubHTML(), fahrten: () => fahrtenHTML(), ausgaben: () => ausgabenHTML(), datencheck: () => datencheckHTML(), hilfe: () => hilfeHTML(),
   sync: () => `<div class="row" style="margin-bottom:10px">${backBtn()}<h2 class="grow" style="margin:0">Sync & Sicherung</h2></div>
     <div class="card"><h3>☁️ Automatisch über Google Drive</h3>
       ${DB.settings.gClientId ? `<p class="mut">${VAULT.lastDrive ? `Letzter Abgleich auf diesem Gerät: <b>${new Date(VAULT.lastDrive).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })}</b>` : 'Auf diesem Gerät noch nicht verbunden.'}<br>Abgleich beim Entsperren, über ☁️ oben, und solange angemeldet automatisch nach Änderungen. Die Datei <b>${GFILE}</b> in deinem Drive ist verschlüsselt.</p>
@@ -3356,6 +3400,12 @@ const A = {
     const j = Math.min(ids.length, Math.max(1, parseInt(n) || i + 1)) - 1; ids.splice(i, 1); ids.splice(j, 0, d.id); setOrder(b, ids); render();
   },
   sortsync: () => { setSettings({ sortSync: DB.settings.sortSync === false }); render(); },
+  monclose: () => abgabeAbschliessen(S.mon || offenerAbgabeMonat()),
+  monreopen: () => { const ym = S.mon; if (!confirm(`Abschluss ${ymLabel(ym)} wieder öffnen? Neue Abgaben zählen dann wieder für ${ymLabel(ym)}.`)) return; const A = { ...(DB.settings.abschluesse || {}) }; delete A[ym]; setSettings({ abschluesse: A, abgabeMonat: ym }); render(); },
+  abstart: d => { const L = abschreibListe(); S.abIdx = d.id ? Math.max(0, L.findIndex(x => x.r.id === d.id)) : 0; openView({ type: 'sub', k: 'abschreib' }); },
+  abnav: d => { S.abIdx = (S.abIdx || 0) + Number(d.n); render(); window.scrollTo(0, 0); },
+  abcopy: () => { const x = abschreibListe()[S.abIdx || 0]; if (x) copyText(abschreibText(x.r, x.p), 'Daten kopiert ✓'); },
+  abgabeweiter: d => { let r = byId('rezepte', d.id); if (!uCheck(r)) return; r = byId('rezepte', r.id); put('rezepte', { ...r, ...abgabeFelder() }); toast(`📤 Abgegeben (${ymLabel(offenerAbgabeMonat())})`); render(); window.scrollTo(0, 0); },
   openp: d => { S.vAll = false; openView({ type: 'patient', id: d.id }); },
   newp: () => editPatient(null),
   editp: d => editPatient(byId('patienten', d.id)),
@@ -3403,19 +3453,19 @@ const A = {
       { k: 'html', t: 'html', html: '<div class="mut" style="margin-bottom:8px">Aus der Google Cloud Console › Clients › deine Web-App. Sie ist kein Geheimnis, gehört aber nur zu deiner App-Adresse.</div>' },
       { k: 'gClientId', l: 'Client-ID', ph: '1234…-abc….apps.googleusercontent.com' }],
     onSave: v => { const id = (v.gClientId || '').trim(); if (id && !/\.apps\.googleusercontent\.com$/.test(id)) { toast('Das sieht nicht wie eine Client-ID aus (muss auf .apps.googleusercontent.com enden)', 6000); return false; } setSettings({ gClientId: id }); GTOK = null; if (id) setTimeout(() => driveSync(true), 50); } }),
-  openmon: () => { S.mon = today().slice(0, 7); openView({ type: 'monat' }); },
-  monm: d => { S.mon = ymAdd(S.mon || today().slice(0, 7), Number(d.n)); render(); },
+  openmon: () => { S.mon = offenerAbgabeMonat(); openView({ type: 'monat' }); },
+  monm: d => { S.mon = ymAdd(S.mon || offenerAbgabeMonat(), Number(d.n)); render(); },
   monprint: () => printCanvases(renderMonat(S.mon || today().slice(0, 7))),
   monpdf: async () => { const ym = S.mon || today().slice(0, 7); await deliverPdf(renderMonat(ym), `Uebergabeliste_GKV_${ym}.pdf`, false); },
   rzabgabe: d => {
     let r = byId('rezepte', d.id);
-    if (r.abgegebenAm) { if (!confirm(`Abgabe vom ${de(r.abgegebenAm)} rückgängig machen?`)) return; put('rezepte', { ...r, abgegebenAm: null }); render(); return; }
+    if (r.abgegebenAm) { const zu = DB.settings.abschluesse?.[abgM(r)]; if (!confirm(`Abgabe vom ${de(r.abgegebenAm)} rückgängig machen?${zu ? `\n\nAchtung: ${ymLabel(abgM(r))} ist schon abgeschlossen.` : ''}`)) return; put('rezepte', { ...r, abgegebenAm: null, abgabeMonat: null }); render(); return; }
     const ri = rezeptInfo(r);
     if (ri.rest > 0 && !r.abbruch && r.status !== 'abgeschlossen') return rezeptAbbruch(r);
     if (!uCheck(r)) return; r = byId('rezepte', r.id);
-    put('rezepte', { ...r, abgegebenAm: today(), status: 'abgeschlossen' }); toast('📤 Als abgegeben markiert'); render();
+    put('rezepte', { ...r, ...abgabeFelder() }); toast(`📤 Abgegeben für ${ymLabel(offenerAbgabeMonat())}`); render();
   },
-  alleab: () => { const l = abgabeOffen(); if (!confirm(`${l.length} Rezept(e) heute als abgegeben markieren?`)) return; for (const r of l) put('rezepte', { ...r, abgegebenAm: today(), status: 'abgeschlossen' }); render(); },
+  alleab: () => { const l = abgabeOffen(); if (!confirm(`${l.length} Rezept(e) heute als abgegeben markieren?`)) return; for (const r of l) put('rezepte', { ...r, ...abgabeFelder(), status: 'abgeschlossen' }); render(); },
   newre: d => { S.rdraft = newRechnung(d.id); openView({ type: 'rechnung' }); },
   openre: d => { S.rdraft = JSON.parse(JSON.stringify(byId('rechnungen', d.id))); openView({ type: 'rechnung' }); },
   rereload: () => { const r = byId('rezepte', S.rdraft.rezeptId), p = byId('patienten', S.rdraft.patientId); if (!r) return toast('Rezept nicht gefunden'); const n = newRechnung(r.id); Object.assign(S.rdraft, { termine: n.termine, pos: rechnungPositionen(r, p), einleitung: n.einleitung }); render(); toast('Aus Quittierung neu geladen'); },
