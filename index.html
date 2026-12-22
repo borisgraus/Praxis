@@ -161,7 +161,7 @@ table.vl td{border-bottom:1px solid var(--line);padding:6px 4px;vertical-align:t
    Aufbau: Hilfsfunktionen → Verschlüsselung/Speicher → Datenmodell →
            Fachlogik (Rezepte, Tour) → Druck/Fax → Ansichten → Aktionen
    ========================================================================= */
-const APP_VERSION = '0.43.0';
+const APP_VERSION = '0.43.1';
 const SCHEMA = 2;
 
 /* ---------- Hilfsfunktionen ---------- */
@@ -1941,14 +1941,16 @@ function faxHilfe() {
     <li>Beim ersten Fax hier im Druckfenster den Drucker <b>„FrittenFax“</b> wählen – Chrome merkt sich das. Ränder/Kopfzeilen: „Keine“.</li></ol>
     <p class="mut">Die kostenlose Version schafft bis 5 Faxe im Monat, darüber Pro (einmalig 49 €, absetzbar).</p></details>`;
 }
-function faxInit(arztId) {
-  const a = arztId || live('aerzte')[0]?.id || '';
+function faxInit(arztId, pid) {
+  const pp = pid ? byId('patienten', pid) : null;
+  const a = arztId || pp?.arztId || (pp && currentRezept(pp)?.arztId) || live('aerzte')[0]?.id || '';
   const ps = live('patienten').filter(p => p.status === 'aktiv' && (p.arztId === a || currentRezept(p)?.arztId === a || latestBericht(p.id)?.arztId === a));
   const sel = {};
-  for (const p of ps) { const r = currentRezept(p), ri = r ? rezeptInfo(r) : null, b = latestBericht(p.id); const ber = !!(b && !b.gefaxt && diffDays(b.datum, today()) <= 21 && (!b.arztId || b.arztId === a)); const ang = rzAngefragt(p, r); sel[p.id] = { req: (!!ri?.folge || ber) && !hasNewer(p, r) && !ang, wunsch: r ? rzWunsch(r) : '12x KG mit Hausbesuch', ber }; }
-  const cnt = {}; ps.forEach(p => cnt[p.einrichtungId] = (cnt[p.einrichtungId] || 0) + 1);
-  const eid = Object.entries(cnt).sort((x, y) => y[1] - x[1])[0]?.[0] || '';
-  return { arztId: a, eid, intro: true, sel };
+  for (const p of ps) { const r = currentRezept(p); sel[p.id] = { req: false, wunsch: r ? rzWunsch(r) : '12x KG mit Hausbesuch', ber: false }; }
+  // nichts vorab anhaken; Übergabe-Einrichtung = Heim des Patienten, von dem aus das Fax geöffnet wurde
+  const pe = pp ? byId('einrichtungen', pp.einrichtungId) : null;
+  const eid = pe && pe.typ !== 'hb' ? pe.id : '';
+  return { arztId: a, eid, intro: true, sel, pid: pp?.id || '' };
 }
 function faxHTML() {
   const f = S.fax, a = byId('aerzte', f.arztId);
@@ -3693,7 +3695,7 @@ const A = {
   drz: () => { draftFromRezept(); render(); toast('Zeitraum aus Quittierung übernommen'); },
   tofax: () => {
     const b = saveDraft(), pid = b.patientId;
-    S.fax = faxInit(b.arztId || undefined);
+    S.fax = faxInit(b.arztId || undefined, pid);
     const p = byId('patienten', pid), r = currentRezept(p);
     S.fax.sel[pid] = { ...(S.fax.sel[pid] || { wunsch: r ? rzWunsch(r) : '12x KG mit Hausbesuch' }), req: !hasNewer(p, r), ber: true };
     openView({ type: 'fax' });
@@ -3740,7 +3742,7 @@ const A = {
       if (x.req) { put('patienten', { ...p, rzAngefordert: t, rzAngefordertBei: f.arztId }); n++; }
       if (x.ber) { const b = latestBericht(pid); if (b) { put('berichte', { ...b, gefaxt: t, gefaxtAn: f.arztId }); n++; } }
     }
-    S.fax = faxInit(f.arztId); S.fax.eid = f.eid; toast(`Vermerkt ✓ (${n})`); render();
+    S.fax = faxInit(f.arztId, f.pid); S.fax.eid = f.eid; toast(`Vermerkt ✓ (${n})`); render();
   },
   faxprint: () => { const r = faxPages(); if (r) printCanvases([renderBrief(r.brief, 220), ...r.ber.map(b => renderBericht(berichtData(b), 220))]); },
   faxjpg: () => {
@@ -3786,7 +3788,7 @@ const CH = {
   },
   ovset: el => { const k = el.dataset.k; S.ov[k] = el.type === 'checkbox' ? el.checked : k === 'months' ? Number(el.value) : el.value; render(); },
   bedarfE: el => { S.view.eid = el.value; render(); },
-  faxarzt: el => { S.fax = faxInit(el.value); render(); },
+  faxarzt: el => { const old = S.fax; S.fax = faxInit(el.value, old?.pid); if (old && !old.pid) S.fax.eid = old.eid; render(); },
   kischw: el => { setSettings({ kiSchwaerzen: el.checked }); toast(el.checked ? '⬛ Schwärzen an' : 'Schwärzen aus – Fotos gehen vollständig an die KI'); },
   faxset: el => { S.fax[el.dataset.k] = el.type === 'checkbox' ? el.checked : el.value; },
   faxp: el => { S.fax.sel[el.dataset.id][el.dataset.k] = el.checked; render(); },
