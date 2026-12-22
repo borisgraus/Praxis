@@ -161,7 +161,7 @@ table.vl td{border-bottom:1px solid var(--line);padding:6px 4px;vertical-align:t
    Aufbau: Hilfsfunktionen → Verschlüsselung/Speicher → Datenmodell →
            Fachlogik (Rezepte, Tour) → Druck/Fax → Ansichten → Aktionen
    ========================================================================= */
-const APP_VERSION = '0.42.0';
+const APP_VERSION = '0.43.0';
 const SCHEMA = 2;
 
 /* ---------- Hilfsfunktionen ---------- */
@@ -1967,8 +1967,33 @@ function faxHTML() {
   <div class="actions">${IS_PC ? `<button class="btn pri grow" data-a="faxgo">📠 Faxen über FRITZ!Box</button><button class="btn" data-a="faxpdf">📄 PDF</button>` : `<button class="btn pri grow" data-a="faxpdf">📄 Fax-PDF (alle Seiten)</button>${navigator.canShare ? '<button class="btn pri" data-a="faxpdf" data-share="1">📤 Teilen</button>' : ''}<button class="btn" data-a="faxprint">🖨</button>`}</div>
   ${!f.done && Object.values(f.sel).some(x => x.req || x.ber) ? '<button class="btn" data-a="faxmark" style="width:100%;margin-top:8px">✓ Schon gefaxt? Hier als gefaxt vermerken</button>' : ''}
   ${IS_PC ? faxHilfe() : ''}
-  <details class="card"><summary class="mut">FRITZ!Box-Notlösung (Text + Einzelbilder)</summary><p class="mut">Die FRITZ!Box nimmt pro Fax nur ein Bild. Anschreiben-Text kopieren, ins Textfeld einfügen, ersten Bericht als Bild anhängen; jeder weitere Bericht = eigenes Fax.</p>
-    <div class="row"><button class="btn sm" data-a="faxtext">📋 Anschreiben-Text</button><button class="btn sm" data-a="faxjpg">📠 Einzelbilder</button></div></details>`;
+  ${fbFaxCard()}`;
+}
+function berRezept(b) {
+  const rs = live('rezepte').filter(r => r.patientId === b.patientId).sort(byDate);
+  const ref = b.von || b.datum;
+  return rs.filter(r => r.datum <= ref).pop() || rs.pop() || null;
+}
+const fnSafe = s => String(s || '').replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, '_').trim();
+function fbNamen() {
+  const f = S.fax, ps = Object.entries(f.sel).filter(([, x]) => x.req || x.ber).map(([pid]) => byId('patienten', pid)).filter(Boolean);
+  const dat = p => { const b = f.sel[p.id]?.ber ? latestBericht(p.id) : null, r = b ? berRezept(b) : currentRezept(p); return r?.datum ? de(r.datum, 1) : de(today(), 1); };
+  const k = ps.length ? `${fnSafe(ps[0].kuerzel || '?')}_${dat(ps[0])}${ps.length > 1 ? `_+${ps.length - 1}` : ''}` : fnSafe((byId('aerzte', f.arztId)?.name || 'Arzt').split(' ').pop()) + '_' + de(today(), 1);
+  return { txt: `Anschreiben_${k}.txt`, jpg: b => { const p = byId('patienten', b.patientId) || {}, r = berRezept(b); return `Therapiebericht_${fnSafe(p.kuerzel || '?')}_${r?.datum ? de(r.datum, 1) : de(b.datum, 1)}.jpg`; } };
+}
+function faxBriefText(f) {
+  return [f.anrede, '', ...f.absaetze, '', ...f.listen.filter(l => l.items.length).flatMap(l => [l.titel, ...l.items.map(i => '- ' + i), '']), ...f.schluss, '', 'Mit freundlichen Grüßen,', '', ...f.unterschrift, f.anlagen ? '\n' + f.anlagen : ''].join('\n');
+}
+function fbFaxCard() {
+  const f = S.fax, a = byId('aerzte', f.arztId), ber = Object.entries(f.sel).filter(([, x]) => x.ber).map(([pid]) => latestBericht(pid)).filter(Boolean);
+  if (!Object.values(f.sel).some(x => x.req || x.ber)) return '';
+  const nm = fbNamen();
+  return `<div class="card"><h3 style="margin-top:0">📠 Direkt über die FRITZ!Box (Text + Bild)</h3>
+    <p class="mut" style="margin-top:0">In der FRITZ!Box bei „Fax senden“: Anschreiben ins Textfeld einfügen, Bericht als Bild anhängen.</p>
+    <button class="btn pri" data-a="fbexport" style="width:100%">⬇ Exportieren: Anschreiben kopieren + Bericht als JPEG</button>
+    <div class="mut" style="margin:6px 0 10px;font-size:13px">Dateien: ${esc(nm.txt)}${ber.map(b => ' · ' + esc(nm.jpg(b))).join('')}</div>
+    <div class="row" style="flex-wrap:wrap;gap:6px">${a?.fax ? `<button class="btn sm" data-a="fbnr">📋 Faxnummer ${esc(a.fax)}</button>` : ''}<button class="btn sm" data-a="faxtext">📋 Anschreiben kopieren</button><button class="btn sm" data-a="fbtxt">💾 Anschreiben .txt</button>${ber.map(b => `<button class="btn sm" data-a="fbjpg" data-id="${b.id}">🖼 Bericht ${esc(byId('patienten', b.patientId)?.kuerzel || '')}</button>`).join('')}</div>
+    ${ber.length > 1 ? `<p class="mut" style="margin-bottom:0">⚠ Die FRITZ!Box nimmt pro Fax nur <b>ein</b> Bild. Fax 1: Anschreiben + ${esc(byId('patienten', ber[0].patientId)?.kuerzel || '')}; jeder weitere Bericht als eigenes Fax (Text z. B. „Anlage: Therapiebericht“).</p>` : ''}</div>`;
 }
 function faxPages() {
   const f = S.fax, a = byId('aerzte', f.arztId), e = byId('einrichtungen', f.eid), st = DB.settings;
@@ -2541,7 +2566,7 @@ function datencheckHTML() {
 const HILFE = [
   ['📋 Heute & Tour', 'Oben der Tages-Buddy mit allem, woran du denken musst, darunter die Belastungs-Ampel. Patienten mit ✓ (behandelt), Absage oder Ausfall abhaken. „↕ Reihenfolge“ sortiert die Tour; die Reihenfolge gilt für alle gleichen Wochentage. 📌 Hinweise pro Tag legst du in der Patientenakte an.'],
   ['📷 Rezept erfassen', 'In der Patientenakte 📷 antippen und das Rezept fotografieren – die KI liest es (Name vorher geschwärzt). Im Prüffenster kontrollieren. Fristen (Beginn 28/14 Tage, Gültigkeit 3/6 Monate, Blanko 16 Wochen) und Pausen über 14 Tage überwacht die App.'],
-  ['📠 Folgerezept & Fax', 'Büro › „Fax an Arzt“: Patienten auswählen, Bericht anhängen, über FRITZ!Box/Fritten&Fax senden und „als gefaxt vermerken“. „📋 Liste fürs Heim / PDL“ zeigt, wer bald ein neues Rezept braucht.'],
+  ['📠 Folgerezept & Fax', 'Büro › „Fax an Arzt“: Patienten auswählen, Bericht anhängen, über Fritten&Fax senden – oder „⬇ Exportieren“: Anschreiben landet in der Zwischenablage (+ .txt), Bericht als JPEG, beides direkt in der FRITZ!Box bei „Fax senden“ einfügen. Danach „als gefaxt vermerken“. „📋 Liste fürs Heim / PDL“ zeigt, wer bald ein neues Rezept braucht.'],
   ['📄 Therapiebericht', 'Büro › Neuer Therapiebericht. Bausteine (⚡/+) antippen oder 🎤 einsprechen – die KI sortiert es in die Abschnitte. Messwerte aus der Verlaufsmessung erscheinen als ⚡-Vorschlag.'],
   ['📊 Abgabe & Geld', 'Fertige Kassenrezepte mit 📤 abgeben. Büro › GKV-Monatsabschluss zeigt Umsatz und deinen Anteil. 💶 Privatrechnungen aus der Rezeptkarte, 🔔 Erinnerung bei offenen Rechnungen.'],
   ['📈 Statistik', 'Büro › Statistik: Monate, Einrichtungen, Auszahlungen (erwartet/tatsächlich), Privat vs. Kasse, Prognose, Gesundheit. ⚙️ Annahmen für Arbeitszeiten und Preise.'],
@@ -3674,9 +3699,29 @@ const A = {
     openView({ type: 'fax' });
   },
   faxtext: () => {
-    const r = faxPages(); if (!r) return; const f = r.brief;
-    const t = [f.anrede, '', ...f.absaetze, '', ...f.listen.filter(l => l.items.length).flatMap(l => [l.titel, ...l.items.map(i => '- ' + i), '']), ...f.schluss, '', 'Mit freundlichen Grüßen,', '', ...f.unterschrift, f.anlagen ? '\n' + f.anlagen : ''].join('\n');
-    copyText(t, 'Anschreiben kopiert – in der FRITZ!Box ins Textfeld einfügen');
+    const r = faxPages(); if (!r) return;
+    copyText(faxBriefText(r.brief), 'Anschreiben kopiert – in der FRITZ!Box ins Textfeld einfügen');
+    S.fax.done = true; render();
+  },
+  fbnr: () => { const a = byId('aerzte', S.fax.arztId); if (a?.fax) copyText(a.fax.replace(/[^\d+]/g, ''), `Faxnummer ${a.fax} kopiert ✓`); },
+  fbtxt: () => {
+    const r = faxPages(); if (!r) return;
+    dl(new Blob(['\ufeff' + faxBriefText(r.brief).replace(/\n/g, '\r\n')], { type: 'text/plain;charset=utf-8' }), fbNamen().txt);
+    S.fax.done = true; render();
+  },
+  fbjpg: async d => {
+    const b = byId('berichte', d.id); if (!b) return;
+    await saveJpegs([renderBericht(berichtData(b), 200)], [fbNamen().jpg(b)]);
+    S.fax.done = true; render();
+  },
+  fbexport: async () => {
+    const r = faxPages(); if (!r) return; const nm = fbNamen(), t = faxBriefText(r.brief);
+    try { await navigator.clipboard.writeText(t); } catch {}
+    dl(new Blob(['\ufeff' + t.replace(/\n/g, '\r\n')], { type: 'text/plain;charset=utf-8' }), nm.txt);
+    await sleep(500);
+    if (r.ber.length) await saveJpegs(r.ber.map(b => renderBericht(berichtData(b), 200)), r.ber.map(b => nm.jpg(b)));
+    toast(`✓ Anschreiben in der Zwischenablage${r.ber.length ? ` + ${r.ber.length} Bericht-JPEG${r.ber.length > 1 ? 's' : ''} gespeichert` : ''} – in der FRITZ!Box einfügen bzw. anhängen`, 7000);
+    S.fax.done = true; render();
   },
   newfax: () => { S.fax = faxInit(); openView({ type: 'fax' }); },
   faxgo: async () => {
